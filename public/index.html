@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>어벤져스: 둠스데이 - 난투극</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 1. 입장 화면: 사용자 아이디 + 4자리 비밀번호만 입력 -->
+    <section id="screen-auth" class="screen active">
+      <div class="auth-card">
+        <div class="badge">4:4 멀티플레이어 횡스크롤 난투극</div>
+        <h1>어벤져스: <span class="doom-text">둠스데이</span></h1>
+        <p class="subtitle">
+          사용자 아이디와 4자리 비밀번호만 입력하면 4:4 팀 난투극에 입장합니다!<br />
+          비밀번호 4자리를 맞추면 한팀에 들어가게 됩니다.
+        </p>
+
+        <div class="code-row">
+          <div class="form-group">
+            <label for="input-userid">사용자 아이디</label>
+            <input id="input-userid" type="text" maxlength="12" placeholder="예: 토니" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label for="input-pass">비밀번호 (4자리 숫자)</label>
+            <input id="input-pass" type="text" inputmode="numeric" maxlength="4" placeholder="0000~9999" autocomplete="off" />
+          </div>
+        </div>
+
+        <button id="btn-enter" class="btn primary full">난투극 입장하기</button>
+        <p id="auth-error" class="error-msg"></p>
+      </div>
+    </section>
+
+    <!-- 2. 영웅 선택 화면 -->
+    <section id="screen-select" class="screen">
+      <div class="select-card">
+        <div class="select-header">
+          <div>
+            <h2>영웅을 선택하세요</h2>
+            <p class="subtitle small-mb">영웅을 고르면 즉시 난투극 전장에 투입됩니다!</p>
+          </div>
+          <button id="btn-copy-invite-sel" class="btn accent small">카톡/디스코드 초대 복사</button>
+        </div>
+
+        <div class="poster-strip">
+          <img src="assets/doom.jpg" alt="닥터 둠" />
+          <img src="assets/cap_cyclops.jpg" alt="캡틴 아메리카와 사이클롭스" />
+          <img src="assets/loki_mystique.jpg" alt="로키와 미스틱" />
+          <img src="assets/thor_doomsday.jpg" alt="토르" />
+          <img src="assets/invisible_woman.jpg" alt="인비저블 우먼" />
+        </div>
+
+        <div id="hero-cards" class="hero-select-grid">
+          <div class="hero-card selected" data-hero="ironman">
+            <div class="hero-title">🔴 아이언맨</div>
+            <p>트윈 리펄서 2연사 · 필살기 <strong>유니빔 & 미사일</strong></p>
+          </div>
+          <div class="hero-card" data-hero="captain">
+            <div class="hero-title">🔵 캡틴 아메리카</div>
+            <p>비브라늄 방패 투척 · 필살기 <strong>충격파 & 전체 방어막</strong></p>
+          </div>
+          <div class="hero-card" data-hero="thor">
+            <div class="hero-title">⚡ 토르</div>
+            <p>스톰브레이커 망치 투척 · 필살기 <strong>천둥 강림</strong></p>
+          </div>
+          <div class="hero-card" data-hero="spiderman">
+            <div class="hero-title">🕸️ 스파이더맨</div>
+            <p>트윈 웹 슈터 2연사 · 필살기 <strong>거미줄 폭풍</strong></p>
+          </div>
+          <div class="hero-card" data-hero="cyclops">
+            <div class="hero-title">🕶️ 사이클롭스</div>
+            <p>고속 옵틱 블라스트 · 필살기 <strong>풀 파워 메가 빔</strong></p>
+          </div>
+          <div class="hero-card" data-hero="loki">
+            <div class="hero-title">🦌 로키</div>
+            <p>멀티버스 에메랄드 쌍단검 · 필살기 <strong>시간선 붕괴</strong></p>
+          </div>
+          <div class="hero-card" data-hero="mystique">
+            <div class="hero-title">💠 미스틱</div>
+            <p>듀얼 피스톨 2연사 · 필살기 <strong>팬텀 3연속 암살</strong></p>
+          </div>
+          <div class="hero-card" data-hero="invisible">
+            <div class="hero-title">4️⃣ 인비저블 우먼</div>
+            <p>관통 포스 스피어 · 필살기 <strong>은신 & 포스 돔</strong></p>
+          </div>
+        </div>
+
+        <button id="btn-confirm-hero" class="btn primary full">난투극 출격!</button>
+      </div>
+    </section>
+
+    <!-- 3. 인게임 난투극 화면 -->
+    <section id="screen-game" class="screen">
+      <div class="game-wrapper">
+        <div class="top-bar">
+          <div class="top-left">
+            <div class="wave-badge">👥 참여 인원 <strong id="hud-participants">0</strong>명</div>
+            <div class="wave-badge team-toll-badge">
+              <span class="team-blue">블루 <strong id="hud-blue-kills">0</strong></span>
+              <span class="vs-divider">:</span>
+              <span class="team-red"><strong id="hud-red-kills">0</strong> 레드</span>
+              <span class="goal-tag">(목표 30)</span>
+            </div>
+            <div class="wave-badge">⏱️ 남은 시간 <strong id="hud-timer">02:30</strong></div>
+            <button id="btn-copy-invite" class="btn accent small">카톡/디스코드 초대 복사</button>
+          </div>
+
+          <div class="top-right">
+            <button id="btn-mute" class="btn ghost small">🔊 소리 켜짐</button>
+            <button id="btn-open-exit" class="btn ghost small">나가기</button>
+          </div>
+        </div>
+
+        <canvas id="game-canvas" width="960" height="600"></canvas>
+
+        <div class="controls-bar">
+          <span>이동(상하좌우): <code>W/A/S/D</code> 또는 <code>방향키</code></span>
+          <span>점프: <code>스페이스</code></span>
+          <span>공격: <code>J/Z</code></span>
+          <span>필살기: <code>K/X</code></span>
+          <span>슬라이딩 회피: <code>방향키 + L</code></span>
+          <span>나가기: <code>ESC</code></span>
+        </div>
+
+        <div id="touch-controls" class="touch-controls">
+          <div class="touch-dpad-cross">
+            <button class="dpad-up" data-key="up" aria-label="위">▲</button>
+            <button class="dpad-left" data-key="left" aria-label="왼쪽">◀</button>
+            <button class="dpad-right" data-key="right" aria-label="오른쪽">▶</button>
+            <button class="dpad-down" data-key="down" aria-label="아래">▼</button>
+          </div>
+          <div class="touch-actions-grid">
+            <button class="act-btn act-atk" data-key="attack">공격</button>
+            <button class="act-btn act-skill" data-key="skill">필살기</button>
+            <button class="act-btn act-jump" data-key="jump">점프</button>
+            <button class="act-btn act-slide" data-key="dash">슬라이딩</button>
+          </div>
+        </div>
+
+        <!-- 나가기 확인 오버레이 (ESC 2회) -->
+        <div id="exit-overlay" class="result-overlay hidden">
+          <div class="result-card">
+            <h2>난투극에서 나가시겠습니까?</h2>
+            <p class="subtitle"><strong>ESC</strong> 키를 한 번 더 누르면 완전히 나갑니다.</p>
+            <div class="btn-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px;">
+              <button id="btn-exit-cancel" class="btn ghost">계속 싸우기</button>
+              <button id="btn-exit-confirm" class="btn primary">나가기 (ESC)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 게임 종료 리더보드 오버레이 -->
+        <div id="result-overlay" class="result-overlay hidden">
+          <div class="result-card leaderboard-card">
+            <h2 id="result-title">🏆 4:4 최종 리더보드</h2>
+            <p id="result-desc">4:4 난투극이 종료되었습니다!</p>
+            <div class="lb-header">
+              <span>순위 / 아이디</span>
+              <span>영웅</span>
+              <span>처치/사망</span>
+              <span>점수</span>
+            </div>
+            <div id="result-scores" class="result-scores"></div>
+            <button id="btn-restart" class="btn primary full">다시 난투극 하기</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
