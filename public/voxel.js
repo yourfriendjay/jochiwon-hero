@@ -579,6 +579,16 @@
       }
     }
 
+    // 공격력 증폭(공격대/지원 버프) 타오르는 복셀 오라
+    if (p.atkBuffTimer > 0) {
+      for (let a = 0; a < 5; a++) {
+        const lift = ((animFrame * 2 + a * 14) % 44);
+        const ax = sx + Math.sin(animFrame * 0.18 + a * 1.4) * 18;
+        const ay = sy - 12 - lift;
+        drawCube(ctx, ax - 2.5, ay - 2.5, 5, 5, 2, a % 2 === 0 ? '#ef4444' : '#fbbf24', f);
+      }
+    }
+
     if (p.slideTimer > 0 || p.hitFlashTimer > 0) {
       ctx.restore();
     }
@@ -815,12 +825,90 @@
     ctx.restore();
   }
 
+  function drawSkillCharge(ctx, ef, cameraX, alpha) {
+    const sx = Math.round(ef.x - cameraX);
+    const sy = Math.round(ef.y);
+    const f = ef.facing >= 0 ? 1 : -1;
+    const colMap = {
+      cyclops: '#ff2a2a',
+      ironman: '#00f5d4',
+      loki: '#4ade80',
+      thor: '#90e0ef',
+      mystique: '#fbbf24'
+    };
+    const col = colMap[ef.hero] || '#ff2a2a';
+    const progress = 1 - alpha; // 0 -> 1 수축 차징
+
+    ctx.save();
+    // 1) 시전자 주변으로 수축하며 빛나는 고밀도 차징 링 & 십자 섬광
+    const ringR = Math.max(10, 44 * alpha);
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + progress * 2.2;
+      drawCube(
+        ctx,
+        sx + f * 14 + Math.cos(ang) * ringR - 4,
+        sy + Math.sin(ang) * ringR - 4,
+        8,
+        8,
+        3,
+        i % 2 === 0 ? '#ffffff' : col,
+        f
+      );
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(sx + f * 14 - 22, sy - 3, 44, 6);
+    ctx.fillRect(sx + f * 14 - 3, sy - 22, 6, 44);
+
+    // 2) 원거리 직선/돌진 필살기 조준 경고 궤적 (상대방이 눈치채고 L키로 회피할 수 있도록 표시)
+    if (ef.hero === 'cyclops' || ef.hero === 'ironman' || ef.hero === 'mystique') {
+      const range = ef.hero === 'cyclops' ? 620 : ef.hero === 'ironman' ? 550 : 280;
+      const startX = f > 0 ? sx + 16 : sx - 16 - range;
+      ctx.fillStyle = ef.hero === 'cyclops' ? 'rgba(255, 42, 42, 0.28)' : ef.hero === 'ironman' ? 'rgba(0, 245, 212, 0.25)' : 'rgba(251, 191, 36, 0.25)';
+      ctx.fillRect(startX, sy - 14, range, 28);
+
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(sx + f * 16, sy);
+      ctx.lineTo(sx + f * (16 + range), sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (let d = 60; d <= range; d += 90) {
+        drawCube(ctx, sx + f * d - 4, sy - 4, 8, 8, 2.5, col, f);
+      }
+    } else {
+      // 토르·로키 광역 필살기 바닥 위험 반경 표시
+      const warnRad = ef.hero === 'loki' ? 250 : 210;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 32, warnRad, warnRad * 0.42, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 3) 머리 위 강렬한 '! 필살기 (L회피)' 경고 마커
+    ctx.fillStyle = '#fde047';
+    ctx.strokeStyle = '#090d16';
+    ctx.lineWidth = 3.5;
+    ctx.font = 'bold 16px sans-serif';
+    ctx.textAlign = 'center';
+    const warnLabel = '⚠️ 필살기!';
+    ctx.strokeText(warnLabel, sx, sy - 34);
+    ctx.fillText(warnLabel, sx, sy - 34);
+    ctx.restore();
+  }
+
   window.DoomVoxel = {
     drawCube,
     drawMicroVoxelHero,
     drawVoxelBackground,
     drawHeroHitSpark,
     drawMeleeSwing,
+    drawSkillCharge,
     shadeHex
   };
 })();

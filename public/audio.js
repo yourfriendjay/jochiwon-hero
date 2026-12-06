@@ -565,6 +565,23 @@
         playSimpleTone(320, 0.28, 'sine', sfxGain, 0.32, 70);
         playNoise(0.22, 900, sfxGain, 0.22, true);
         break;
+      case 'heal':
+        // 청량한 성역 치유 하프 아르페지오
+        playDarkPiano(72, 0.35, 0.2);
+        setTimeout(() => playDarkPiano(76, 0.35, 0.2), 65);
+        setTimeout(() => playDarkPiano(79, 0.45, 0.22), 130);
+        setTimeout(() => playDarkPiano(84, 0.55, 0.24), 195);
+        break;
+      case 'charge':
+        // 원거리 필살기 발사 0.2초 전 고주파 경보 차징 사운드 (상대방이 듣고 L키로 회피 가능!)
+        playSimpleTone(360, 0.22, 'sawtooth', sfxGain, 0.28, 1380);
+        playSimpleTone(720, 0.22, 'triangle', sfxGain, 0.22, 1760);
+        break;
+      case 'dodge':
+        // L키 슬라이딩 저스트 회피 성공 효과음
+        playSimpleTone(660, 0.14, 'sine', sfxGain, 0.24, 1320);
+        playNoise(0.11, 2000, sfxGain, 0.18, false);
+        break;
       case 'fanfare':
         playTimpani(38, 0.5, true);
         playBrass(50, 0.45, 0.22, true);

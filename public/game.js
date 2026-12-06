@@ -51,6 +51,17 @@ const HERO_NAMES_KO = {
   invisible: '인비저블 우먼'
 };
 
+const HERO_ROLES_KO = {
+  ironman: '공격대',
+  mystique: '공격대',
+  captain: '탱커',
+  thor: '탱커',
+  cyclops: '마법사',
+  loki: '마법사',
+  invisible: '힐러',
+  spiderman: '힐러'
+};
+
 // 상태 변수
 let selectedHero = 'ironman';
 let myPassword = '';
@@ -419,6 +430,33 @@ socket.on('brawl_state', (state) => {
           hitStopFrames = Math.max(hitStopFrames, eff.killed ? 4 : 3);
         }
       }
+    } else if (eff.type === 'heal_impact') {
+      floatingTexts.push({
+        x: eff.x + (Math.random() - 0.5) * 14,
+        y: eff.y - 14,
+        text: `+${eff.value} HP`,
+        color: '#4ade80',
+        size: 18,
+        life: 38
+      });
+      spawnParticles(eff.x, eff.y, '#4ade80', 12, 4.5);
+    } else if (eff.type === 'heal_wave') {
+      playSfx('heal');
+      visualEffects.push({ ...eff, life: 24, maxLife: 24 });
+    } else if (eff.type === 'skill_charge') {
+      playSfx('charge');
+      visualEffects.push({ ...eff, life: 9, maxLife: 9 });
+    } else if (eff.type === 'dodge') {
+      playSfx('dodge');
+      floatingTexts.push({
+        x: eff.x,
+        y: eff.y - 8,
+        text: '⚡ 회피!',
+        color: '#38bdf8',
+        size: 19,
+        life: 32
+      });
+      spawnParticles(eff.x, eff.y + 16, '#38bdf8', 10, 4.5);
     } else if (eff.type === 'melee_swing') {
       visualEffects.push({ ...eff, life: 10, maxLife: 10 });
     } else {
@@ -1160,10 +1198,11 @@ function drawHUD(state) {
     ctx.strokeRect(14, 14, 225, 62);
 
     const teamTag = me.team === 'blue' ? '블루' : '레드';
+    const roleKo = HERO_ROLES_KO[me.hero] || '';
     ctx.fillStyle = me.team === 'blue' ? '#4cc9f0' : '#ff4d6d';
-    ctx.font = 'bold 13px sans-serif';
+    ctx.font = 'bold 12.5px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`[${teamTag}] ${me.nickname} · ${HERO_NAMES_KO[me.hero] || ''}`, 24, 34);
+    ctx.fillText(`[${teamTag}·${roleKo}] ${me.nickname} · ${HERO_NAMES_KO[me.hero] || ''}`, 24, 34);
 
     ctx.fillStyle = '#1f2633';
     ctx.fillRect(24, 42, 200, 8);
@@ -1368,6 +1407,27 @@ function render() {
           1
         );
       }
+    } else if (Voxel && ef.type === 'heal_wave') {
+      const rad = (1 - alpha) * 165 + 24;
+      for (let a = 0; a < 16; a++) {
+        const ang = (a / 16) * Math.PI * 2;
+        Voxel.drawCube(
+          ctx,
+          sx + Math.cos(ang) * rad - 4.5,
+          ef.y + Math.sin(ang) * (rad * 0.6) - 4.5,
+          9,
+          9,
+          3.5,
+          ef.color || '#4ade80',
+          1
+        );
+      }
+      ctx.fillStyle = '#86efac';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('✚', sx, ef.y - 20 - (1 - alpha) * 24);
+    } else if (Voxel && ef.type === 'skill_charge') {
+      Voxel.drawSkillCharge(ctx, ef, cameraX, alpha);
     } else if (Voxel && ef.type === 'hero_spark') {
       Voxel.drawHeroHitSpark(ctx, ef, cameraX, alpha);
     } else if (Voxel && ef.type === 'melee_swing') {
