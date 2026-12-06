@@ -147,11 +147,11 @@ function findArenaAndTeam(password) {
   return { arena, team };
 }
 
-function syncTeamBots(arena, team) {
+function syncTeamBots(arena, team, targetSize) {
   const members = Array.from(arena.fighters.values()).filter((f) => f.team === team);
   const humans = members.filter((f) => !f.isBot && f.heroConfirmed);
   const bots = members.filter((f) => f.isBot);
-  const neededBots = Math.max(0, TEAM_SIZE - humans.length);
+  const neededBots = Math.max(0, targetSize - humans.length);
 
   if (bots.length < neededBots) {
     const names = team === 'blue' ? BLUE_BOT_NAMES : RED_BOT_NAMES;
@@ -169,17 +169,27 @@ function syncTeamBots(arena, team) {
   }
 }
 
+// 봇은 양 팀의 인원수를 동수(1:1, 2:2, 3:3, 4:4)로 맞추는 용도로만 투입
 function syncAllBots(arena) {
-  const humans = Array.from(arena.fighters.values()).filter((f) => !f.isBot && f.heroConfirmed);
-  if (humans.length === 0) return;
-  syncTeamBots(arena, 'blue');
-  syncTeamBots(arena, 'red');
+  const confirmedHumans = Array.from(arena.fighters.values()).filter((f) => !f.isBot && f.heroConfirmed);
+  if (confirmedHumans.length === 0) {
+    for (const [id, f] of arena.fighters.entries()) {
+      if (f.isBot) arena.fighters.delete(id);
+    }
+    return;
+  }
+  const blueHumans = confirmedHumans.filter((f) => f.team === 'blue').length;
+  const redHumans = confirmedHumans.filter((f) => f.team === 'red').length;
+  const targetSize = Math.min(TEAM_SIZE, Math.max(blueHumans, redHumans));
+
+  syncTeamBots(arena, 'blue', targetSize);
+  syncTeamBots(arena, 'red', targetSize);
 }
 
 function resetArenaRound(arena) {
   arena.status = 'playing';
   arena.projectiles = [];
-  arena.effects = [{ type: 'banner', text: `4:4 난투극 시작! 먼저 ${TARGET_KILLS}킬을 달성하는 팀이 승리!` }];
+  arena.effects = [{ type: 'banner', text: `팀 난투극 시작! 먼저 ${TARGET_KILLS}킬을 달성하는 팀이 승리!` }];
   arena.blueKills = 0;
   arena.redKills = 0;
   arena.timeTicks = ROUND_SECONDS * TICK_RATE;
