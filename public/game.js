@@ -9,6 +9,9 @@ const screenGame = document.getElementById('screen-game');
 const inputUserId = document.getElementById('input-userid');
 const inputPass = document.getElementById('input-pass');
 const btnEnter = document.getElementById('btn-enter');
+const btnFriendToggle = document.getElementById('btn-friend-toggle');
+const friendRoomBox = document.getElementById('friend-room-box');
+const btnRoomEnter = document.getElementById('btn-room-enter');
 const authError = document.getElementById('auth-error');
 
 // 영웅 선택 화면 DOM
@@ -67,7 +70,7 @@ const HERO_ROLES_KO = {
 
 // 상태 변수
 let selectedHero = 'ironman';
-let myPassword = '';
+let myRoomCode = '';
 let worldWidth = 1400;
 let zMin = 250;
 let zMax = 575;
@@ -117,10 +120,36 @@ function spawnParticles(x, y, color, count = 12, speed = 5) {
   }
 }
 
-// URL 파라미터 (?pw=1234) 자동 입력
+function openFriendRoomBox(focusInput = false) {
+  if (!friendRoomBox) return;
+  friendRoomBox.classList.remove('hidden');
+  if (btnFriendToggle) btnFriendToggle.classList.add('active');
+  if (focusInput && inputPass) {
+    setTimeout(() => inputPass.focus(), 30);
+  }
+}
+
+if (btnFriendToggle && friendRoomBox) {
+  btnFriendToggle.addEventListener('click', () => {
+    const isHidden = friendRoomBox.classList.contains('hidden');
+    authError.textContent = '';
+    if (isHidden) {
+      openFriendRoomBox(true);
+    } else {
+      friendRoomBox.classList.add('hidden');
+      btnFriendToggle.classList.remove('active');
+    }
+  });
+}
+
+// URL 파라미터 (?room=1234 또는 기존 ?pw=1234) 자동 입력 및 방번호 칸 자동 펼침
 const urlParams = new URLSearchParams(window.location.search);
-if (urlParams.has('pw')) {
-  inputPass.value = urlParams.get('pw').replace(/\D/g, '').slice(0, 4);
+const presetRoom = urlParams.get('room') || urlParams.get('pw');
+if (presetRoom) {
+  inputPass.value = presetRoom.replace(/\D/g, '').slice(0, 4);
+  if (inputPass.value) {
+    openFriendRoomBox(false);
+  }
 }
 
 inputPass.addEventListener('input', () => {
@@ -224,10 +253,10 @@ window.addEventListener('pointerdown', unlockHomeOst, { passive: true });
 window.addEventListener('keydown', unlockHomeOst, { passive: true });
 
 function copyInvite() {
-  const shareUrl = `${window.location.origin}${window.location.pathname}?pw=${myPassword}`;
-  const text = `[어벤져스: 둠스데이 난투극] 같이 붙자!\n접속 링크: ${shareUrl}\n비밀번호(4자리): ${myPassword}`;
+  const shareUrl = `${window.location.origin}${window.location.pathname}?room=${myRoomCode}`;
+  const text = `[어벤져스: 둠스데이 난투극] 같이 붙자!\n접속 링크: ${shareUrl}\n방번호(4자리): ${myRoomCode}`;
   navigator.clipboard.writeText(text).then(
-    () => showToast('카톡/디스코드 초대 문구가 복사되었습니다!'),
+    () => showToast(`초대 문구가 복사되었습니다! (방번호: ${myRoomCode})`),
     () => prompt('아래 문구를 복사해서 친구에게 보내세요:', text)
   );
 }
@@ -235,18 +264,19 @@ function copyInvite() {
 btnCopyInviteSel.addEventListener('click', copyInvite);
 btnCopyInvite.addEventListener('click', copyInvite);
 
-// 1. 난투극 입장하기
-function handleEnter() {
+// 1. 난투극 바로입장 / 친구와 함께하기(방번호 입장)
+function handleEnter(requireRoomCode = false) {
   const userId = inputUserId.value.trim();
-  const password = inputPass.value.trim();
+  const roomBoxOpen = friendRoomBox && !friendRoomBox.classList.contains('hidden');
+  const roomCode = roomBoxOpen ? inputPass.value.trim() : '';
   authError.textContent = '';
 
-  socket.emit('enter_brawl', { userId, password }, (res) => {
+  socket.emit('enter_brawl', { userId, roomCode, requireRoomCode }, (res) => {
     if (!res || !res.ok) {
       authError.textContent = res?.error || '입장에 실패했습니다.';
       return;
     }
-    myPassword = res.password;
+    myRoomCode = res.roomCode || res.password || '';
     worldWidth = res.worldWidth;
     zMin = res.zMin;
     zMax = res.zMax;
@@ -256,11 +286,18 @@ function handleEnter() {
   });
 }
 
-btnEnter.addEventListener('click', handleEnter);
-[inputUserId, inputPass].forEach((el) => {
-  el.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') handleEnter();
-  });
+btnEnter.addEventListener('click', () => handleEnter(false));
+if (btnRoomEnter) {
+  btnRoomEnter.addEventListener('click', () => handleEnter(true));
+}
+inputUserId.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const roomBoxOpen = friendRoomBox && !friendRoomBox.classList.contains('hidden') && inputPass.value.trim().length > 0;
+    handleEnter(roomBoxOpen);
+  }
+});
+inputPass.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') handleEnter(true);
 });
 
 // 2. 영웅 선택 후 즉시 난투극 출격

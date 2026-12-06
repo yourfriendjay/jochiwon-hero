@@ -125,20 +125,36 @@ function createArena(password) {
 
 let nextArenaSeq = 1;
 
-function findArenaAndTeam(password) {
-  // 1. 같은 비번을 입력한 유저가 있는 아레나 우선 탐색 -> 같은 편에 배정
-  for (const arena of arenas.values()) {
-    const humans = Array.from(arena.fighters.values()).filter((f) => !f.isBot);
-    const samePassUser = humans.find((f) => f.password === password);
-    if (samePassUser) {
-      const sameTeamCount = humans.filter((f) => f.team === samePassUser.team).length;
-      if (sameTeamCount < TEAM_SIZE) {
-        return { arena, team: samePassUser.team };
+function generateTeamRoomCode() {
+  const usedCodes = new Set();
+  for (const a of arenas.values()) {
+    for (const f of a.fighters.values()) {
+      if (!f.isBot && f.roomCode) usedCodes.add(f.roomCode);
+    }
+  }
+  for (let tries = 0; tries < 50; tries++) {
+    const code = String(1000 + Math.floor(Math.random() * 9000));
+    if (!usedCodes.has(code)) return code;
+  }
+  return String(1000 + Math.floor(Math.random() * 9000));
+}
+
+function findArenaAndTeam(roomCode) {
+  // 1. 방번호를 입력한 경우: 같은 방번호 유저가 있는 아레나 우선 탐색 -> 같은 팀에 배정
+  if (roomCode) {
+    for (const arena of arenas.values()) {
+      const humans = Array.from(arena.fighters.values()).filter((f) => !f.isBot);
+      const sameRoomUser = humans.find((f) => f.roomCode === roomCode);
+      if (sameRoomUser) {
+        const sameTeamCount = humans.filter((f) => f.team === sameRoomUser.team).length;
+        if (sameTeamCount < TEAM_SIZE) {
+          return { arena, team: sameRoomUser.team };
+        }
       }
     }
   }
 
-  // 2. 전혀 다른 비번인 경우 -> 열린 아레나 중 인원수가 적은 팀에 무작위/균형 배분
+  // 2. 바로입장 또는 새로운 방번호인 경우 -> 열린 아레나 중 인원수가 적은 팀에 균형 배분
   for (const arena of arenas.values()) {
     const humans = Array.from(arena.fighters.values()).filter((f) => !f.isBot);
     if (humans.length < TEAM_SIZE * 2) {
@@ -833,23 +849,43 @@ setInterval(() => {
 io.on('connection', (socket) => {
   let currentPass = null;
 
-  socket.on('enter_brawl', ({ userId, password }, cb) => {
+  socket.on('enter_brawl', ({ userId, roomCode, password, requireRoomCode }, cb) => {
     const cleanUser = String(userId || '').trim();
-    const cleanPass = String(password || '').trim();
+    const rawRoom = roomCode !== undefined ? roomCode : password;
+    const cleanRoom = String(rawRoom || '').trim();
 
     if (!cleanUser) return cb?.({ ok: false, error: '사용자 아이디를 입력해주세요.' });
-    if (!isValidFourDigits(cleanPass)) {
-      return cb?.({ ok: false, error: '비밀번호는 4자리 숫자(0000~9999)여야 합니다.' });
+
+    if (requireRoomCode || cleanRoom.length > 0) {
+      if (!isValidFourDigits(cleanRoom)) {
+        return cb?.({ ok: false, error: '방번호는 4자리 숫자(0000~9999)로 입력해주세요.' });
+      }
     }
 
-    const { arena, team } = findArenaAndTeam(cleanPass);
+    const { arena, team } = findArenaAndTeam(cleanRoom || null);
+    let assignedRoomCode = cleanRoom;
+    if (!assignedRoomCode) {
+      const mateWithCode = Array.from(arena.fighters.values()).find(
+        (f) => !f.isBot && f.team === team && f.roomCode
+      );
+      assignedRoomCode = mateWithCode ? mateWithCode.roomCode : generateTeamRoomCode();
+    }
+
     const fighter = createFighter(socket.id, cleanUser, null, team, false);
-    fighter.password = cleanPass;
+    fighter.roomCode = assignedRoomCode;
     arena.fighters.set(socket.id, fighter);
     currentPass = arena.id;
     socket.join(arena.id);
 
-    cb?.({ ok: true, password: cleanPass, team, worldWidth: ARENA_WIDTH, zMin: Z_MIN, zMax: Z_MAX });
+    cb?.({
+      ok: true,
+      roomCode: assignedRoomCode,
+      password: assignedRoomCode,
+      team,
+      worldWidth: ARENA_WIDTH,
+      zMin: Z_MIN,
+      zMax: Z_MAX
+    });
   });
 
   socket.on('join_battle', (heroKey, cb) => {

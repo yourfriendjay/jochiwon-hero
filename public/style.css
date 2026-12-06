@@ -93,12 +93,72 @@ h1 {
   line-height: 1.5;
 }
 
-.code-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 18px;
+.auth-user-group {
   text-align: left;
+  margin-bottom: 14px;
+}
+
+.auth-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn.friend-btn {
+  background: rgba(56, 176, 0, 0.14);
+  color: #b7f774;
+  border: 1px solid rgba(112, 224, 0, 0.45);
+}
+
+.btn.friend-btn.active {
+  background: rgba(56, 176, 0, 0.24);
+  border-color: var(--doom-glow);
+  color: #ffffff;
+}
+
+.friend-room-box {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(13, 17, 24, 0.88);
+  border: 1px solid rgba(112, 224, 0, 0.4);
+  text-align: left;
+}
+
+.friend-room-box label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #b7f774;
+  margin-bottom: 8px;
+}
+
+.room-input-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.room-input-row input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #090d14;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  outline: none;
+}
+
+.room-input-row input:focus {
+  border-color: var(--doom-glow);
+}
+
+.room-enter-btn {
+  white-space: nowrap;
+  padding: 11px 16px;
 }
 
 .form-group label {
