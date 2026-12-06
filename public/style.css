@@ -704,6 +704,11 @@ h1 {
   margin-bottom: 8px;
 }
 
+#exit-overlay .result-card h2 {
+  font-size: clamp(18px, 4.8vw, 22px);
+  white-space: nowrap;
+}
+
 .result-scores {
   margin: 18px 0;
   display: flex;
