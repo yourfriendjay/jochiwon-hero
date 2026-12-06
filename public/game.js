@@ -23,6 +23,7 @@ const hudRedKills = document.getElementById('hud-red-kills');
 const hudTimer = document.getElementById('hud-timer');
 const btnCopyInvite = document.getElementById('btn-copy-invite');
 const btnMute = document.getElementById('btn-mute');
+const btnHomeMute = document.getElementById('btn-home-mute');
 const btnOpenExit = document.getElementById('btn-open-exit');
 
 // 나가기 확인 & 리더보드 오버레이 DOM
@@ -125,16 +126,31 @@ function showToast(msg) {
   showToast._t = setTimeout(() => toastEl.classList.add('hidden'), 2400);
 }
 
-// 시네마틱 오디오 엔진 연동
+// 시네마틱 오디오 엔진 연동 (홈 화면 = 영화 OST / 인게임 = 고속 배틀 BGM)
 function playSfx(kind) {
   if (window.DoomAudio) window.DoomAudio.playSfx(kind);
 }
 
-btnMute.addEventListener('click', () => {
+function toggleSound() {
   soundEnabled = !soundEnabled;
   if (window.DoomAudio) window.DoomAudio.setEnabled(soundEnabled);
-  btnMute.textContent = soundEnabled ? '🔊 소리 켜짐' : '🔇 소리 꺼짐';
-});
+  if (btnMute) btnMute.textContent = soundEnabled ? '🔊 소리 켜짐' : '🔇 소리 꺼짐';
+  if (btnHomeMute) btnHomeMute.textContent = soundEnabled ? '🔊 배경음악 켜짐' : '🔇 배경음악 꺼짐';
+}
+
+btnMute.addEventListener('click', toggleSound);
+if (btnHomeMute) btnHomeMute.addEventListener('click', toggleSound);
+
+// 브라우저 첫 터치/클릭/키입력 시 홈 화면 영화 OST 자동 재생
+function unlockHomeOst() {
+  if (!screenGame.classList.contains('active') && window.DoomAudio) {
+    if (window.DoomAudio.getCurrentTrack() !== 'home') {
+      window.DoomAudio.startHomeOst();
+    }
+  }
+}
+window.addEventListener('pointerdown', unlockHomeOst, { passive: true });
+window.addEventListener('keydown', unlockHomeOst, { passive: true });
 
 function copyInvite() {
   const shareUrl = `${window.location.origin}${window.location.pathname}?pw=${myPassword}`;
@@ -165,6 +181,7 @@ function handleEnter() {
     zMax = res.zMax;
     showScreen(screenSelect);
     playSfx('ui');
+    if (window.DoomAudio) window.DoomAudio.startHomeOst();
   });
 }
 
@@ -252,7 +269,7 @@ function confirmExitBrawl() {
   exitOverlay.classList.add('hidden');
   resultOverlay.classList.add('hidden');
   latestState = null;
-  if (window.DoomAudio) window.DoomAudio.stopBgm();
+  if (window.DoomAudio) window.DoomAudio.startHomeOst();
   socket.emit('leave_brawl');
   showScreen(screenAuth);
 }
