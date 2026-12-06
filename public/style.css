@@ -542,6 +542,8 @@ h1 {
   border-radius: 10px;
   background: #090c10;
   border: 1px solid #222a38;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 .controls-bar {

@@ -1162,14 +1162,21 @@ function render() {
     screenShake = 0;
   }
 
-  drawBackground(cameraX);
+  if (window.DoomVoxel) {
+    window.DoomVoxel.drawVoxelBackground(ctx, canvas, cameraX, zMin, animFrame);
+  } else {
+    drawBackground(cameraX);
+  }
+
+  const Voxel = window.DoomVoxel;
 
   for (let i = afterimages.length - 1; i >= 0; i--) {
     const ai = afterimages[i];
     ctx.save();
     ctx.globalAlpha = (ai.life / 12) * 0.45;
-    ctx.fillStyle = ai.color || '#ffffff';
-    ctx.fillRect(ai.x - cameraX - 13, ai.y - 54, 26, 48);
+    if (Voxel) {
+      Voxel.drawCube(ctx, ai.x - cameraX - 12, ai.y - 52, 24, 46, 5, ai.color || '#94a3b8', ai.facing || 1);
+    }
     ctx.restore();
     ai.life--;
     if (ai.life <= 0) afterimages.splice(i, 1);
@@ -1178,126 +1185,112 @@ function render() {
   // Y-Sorting (깊이 z 순서로 정렬해 앞쪽 캐릭터가 뒤쪽 캐릭터를 가리도록)
   const sortedPlayers = [...latestState.players].sort((a, b) => a.z - b.z);
   for (const p of sortedPlayers) {
-    drawArcadeHero(p, p.id === socket.id);
+    if (Voxel) {
+      Voxel.drawMicroVoxelHero(ctx, p, p.id === socket.id, cameraX, zMin, zMax, animFrame, prevPlayerPos);
+    } else {
+      drawArcadeHero(p, p.id === socket.id);
+    }
   }
 
+  // 마이크로 복셀 투사체 렌더링
   for (const pr of latestState.projectiles) {
-    const sx = pr.x - cameraX;
+    const sx = Math.round(pr.x - cameraX);
+    const sy = Math.round(pr.y);
     ctx.save();
-    ctx.fillStyle = pr.color;
-    if (pr.kind === 'shield') {
-      ctx.beginPath();
-      ctx.arc(sx, pr.y, 12, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(sx, pr.y, 7, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (pr.kind === 'hammer') {
-      // 회전하는 토르 스톰브레이커
-      ctx.translate(sx, pr.y);
-      ctx.rotate(animFrame * 0.45);
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(-2, -14, 4, 28);
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(-10, -14, 20, 10);
-      ctx.strokeStyle = '#90e0ef';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(-10, -14, 20, 10);
-    } else if (pr.kind === 'magic_dagger') {
-      ctx.translate(sx, pr.y);
-      ctx.fillStyle = '#4ade80';
-      ctx.beginPath();
-      ctx.moveTo(14, 0);
-      ctx.lineTo(-8, -5);
-      ctx.lineTo(-4, 0);
-      ctx.lineTo(-8, 5);
-      ctx.closePath();
-      ctx.fill();
-    } else if (pr.kind === 'force_bolt') {
-      ctx.shadowColor = '#7dd3fc';
-      ctx.shadowBlur = 10;
-      ctx.beginPath();
-      ctx.arc(sx, pr.y, 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-    } else {
-      ctx.beginPath();
-      ctx.ellipse(sx, pr.y, 12, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
+    if (Voxel) {
+      if (pr.kind === 'shield') {
+        Voxel.drawCube(ctx, sx - 10, sy - 10, 20, 20, 4, '#dc2626', 1);
+        Voxel.drawCube(ctx, sx - 6, sy - 6, 12, 12, 3, '#f8fafc', 1);
+        Voxel.drawCube(ctx, sx - 3, sy - 3, 6, 6, 2, '#1d4ed8', 1);
+      } else if (pr.kind === 'hammer') {
+        ctx.translate(sx, sy);
+        ctx.rotate(animFrame * 0.48);
+        Voxel.drawCube(ctx, -2, -14, 5, 28, 3, '#78350f', 1);
+        Voxel.drawCube(ctx, -10, -14, 20, 11, 4, '#cbd5e1', 1);
+        Voxel.drawCube(ctx, -4, -18, 8, 4, 2, '#90e0ef', 1);
+      } else if (pr.kind === 'magic_dagger') {
+        Voxel.drawCube(ctx, sx - 8, sy - 3, 16, 6, 3, '#4ade80', 1);
+        Voxel.drawCube(ctx, sx - 12, sy - 5, 4, 10, 2, '#eab308', 1);
+      } else if (pr.kind === 'force_bolt') {
+        Voxel.drawCube(ctx, sx - 7, sy - 7, 14, 14, 4, '#7dd3fc', 1);
+      } else {
+        Voxel.drawCube(ctx, sx - 10, sy - 3, 20, 6, 3, pr.color, 1);
+      }
     }
     ctx.restore();
   }
 
+  // 마이크로 복셀 스킬/폭발 이펙트
   for (let i = visualEffects.length - 1; i >= 0; i--) {
     const ef = visualEffects[i];
-    const sx = ef.x - cameraX;
+    const sx = Math.round(ef.x - cameraX);
     const alpha = ef.life / ef.maxLife;
     ctx.save();
     ctx.globalAlpha = alpha;
-    if (ef.type === 'unibeam') {
-      ctx.fillStyle = '#00f5d4';
-      const beamX = ef.facing > 0 ? sx : sx - 520;
-      ctx.fillRect(beamX, ef.y - 14, 520, 28);
-    } else if (ef.type === 'opticbeam') {
-      ctx.fillStyle = '#ff2a2a';
-      const beamX = ef.facing > 0 ? sx : sx - 600;
-      ctx.fillRect(beamX, ef.y - 18, 600, 36);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(beamX, ef.y - 6, 600, 12);
-    } else if (ef.type === 'bifrost') {
-      ctx.fillStyle = '#90e0ef';
-      ctx.fillRect(sx - 60, 0, 120, ef.y);
-    } else if (ef.type === 'thunder') {
-      // 하늘에서 내리꽂히는 지그재그 천둥 번개 + 전기 충격파
-      ctx.shadowColor = '#90e0ef';
-      ctx.shadowBlur = 16;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(sx + (Math.random() - 0.5) * 16, 0);
-      for (let y = 60; y < ef.y; y += 60) {
-        ctx.lineTo(sx + (Math.random() - 0.5) * 34, y);
+    if (Voxel && ef.type === 'unibeam') {
+      const startX = ef.facing > 0 ? sx : sx - 520;
+      for (let bx = 0; bx < 520; bx += 26) {
+        Voxel.drawCube(ctx, startX + bx, ef.y - 12, 24, 24, 5, '#00f5d4', ef.facing);
       }
-      ctx.lineTo(sx, ef.y);
-      ctx.stroke();
-      ctx.strokeStyle = '#4cc9f0';
-      ctx.lineWidth = 14;
-      ctx.globalAlpha = alpha * 0.45;
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-      ctx.beginPath();
-      ctx.ellipse(sx, ef.y, (1 - alpha) * 65 + 15, 16, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (ef.type === 'shockwave' || ef.type === 'webblast' || ef.type === 'explosion') {
-      ctx.strokeStyle = ef.color || '#fff';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.arc(sx, ef.y, (1 - alpha) * 140 + 20, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (ef.type === 'slash') {
-      ctx.strokeStyle = ef.color;
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.arc(sx, ef.y, 35, -0.8, 0.8);
-      ctx.stroke();
+    } else if (Voxel && ef.type === 'opticbeam') {
+      const startX = ef.facing > 0 ? sx : sx - 600;
+      for (let bx = 0; bx < 600; bx += 28) {
+        Voxel.drawCube(ctx, startX + bx, ef.y - 16, 26, 32, 6, '#ff1e1e', ef.facing);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(startX + bx, ef.y - 5, 26, 10);
+      }
+    } else if (Voxel && ef.type === 'thunder') {
+      // 계단식 복셀 천둥 벼락 기둥 + 복셀 충격파 링
+      let curX = sx;
+      for (let ty = 0; ty < ef.y; ty += 22) {
+        curX = sx + Math.round(Math.sin(ty * 0.1 + animFrame) * 14);
+        Voxel.drawCube(ctx, curX - 6, ty, 12, 22, 4, '#90e0ef', 1);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(curX - 2, ty, 5, 22);
+      }
+      const rad = (1 - alpha) * 65 + 16;
+      for (let a = 0; a < 10; a++) {
+        const ang = (a / 10) * Math.PI * 2;
+        Voxel.drawCube(ctx, sx + Math.cos(ang) * rad - 4, ef.y + Math.sin(ang) * 18 - 4, 8, 8, 3, '#4cc9f0', 1);
+      }
+    } else if (Voxel && (ef.type === 'shockwave' || ef.type === 'webblast' || ef.type === 'explosion')) {
+      const rad = (1 - alpha) * 135 + 20;
+      for (let a = 0; a < 14; a++) {
+        const ang = (a / 14) * Math.PI * 2;
+        Voxel.drawCube(
+          ctx,
+          sx + Math.cos(ang) * rad - 5,
+          ef.y + Math.sin(ang) * (rad * 0.65) - 5,
+          9,
+          9,
+          3.5,
+          ef.color || '#f8fafc',
+          1
+        );
+      }
+    } else if (Voxel && ef.type === 'slash') {
+      for (let s = -3; s <= 3; s++) {
+        Voxel.drawCube(ctx, sx + s * 6, ef.y + Math.abs(s) * 5 - 15, 8, 8, 3, ef.color || '#60a5fa', ef.facing || 1);
+      }
     }
     ctx.restore();
     ef.life--;
     if (ef.life <= 0) visualEffects.splice(i, 1);
   }
 
+  // 튀어 오르는 3D 마이크로 복셀 큐브 파편 파티클
   for (let i = particles.length - 1; i >= 0; i--) {
     const pt = particles[i];
     pt.x += pt.vx;
     pt.y += pt.vy;
-    pt.vy += 0.25;
+    pt.vy += 0.28;
     pt.life--;
     ctx.save();
     ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-    ctx.fillStyle = pt.color;
-    ctx.fillRect(pt.x - cameraX - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+    if (Voxel) {
+      const sz = Math.max(4, Math.round(pt.size * 1.4));
+      Voxel.drawCube(ctx, pt.x - cameraX - sz / 2, pt.y - sz / 2, sz, sz, 2.5, pt.color, 1);
+    }
     ctx.restore();
     if (pt.life <= 0) particles.splice(i, 1);
   }

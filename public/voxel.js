@@ -1,0 +1,705 @@
+// 어벤져스: 둠스데이 - 마이크로 복셀(Micro-Voxel) 2.5D 렌더링 엔진
+(function () {
+  const shadeCache = new Map();
+
+  function shadeHex(hex, amt) {
+    const key = `${hex}_${amt}`;
+    if (shadeCache.has(key)) return shadeCache.get(key);
+    let c = hex.replace('#', '');
+    if (c.length === 3) {
+      c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
+    }
+    const num = parseInt(c, 16);
+    let r = (num >> 16) + amt;
+    let g = ((num >> 8) & 0x00ff) + amt;
+    let b = (num & 0x0000ff) + amt;
+    r = Math.max(0, Math.min(255, r));
+    g = Math.max(0, Math.min(255, g));
+    b = Math.max(0, Math.min(255, b));
+    const out = `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+    shadeCache.set(key, out);
+    return out;
+  }
+
+  // 단일 3D 마이크로 복셀 큐브 (전면 + 상단 하이라이트면 + 측면 음영면)
+  function drawCube(ctx, x, y, w, h, depth, color, facing = 1) {
+    const dx = -facing * depth;
+    const dy = -depth * 0.75;
+
+    // 상단면 (밝음)
+    ctx.fillStyle = shadeHex(color, 38);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + dx, y + dy);
+    ctx.lineTo(x + w + dx, y + dy);
+    ctx.lineTo(x + w, y);
+    ctx.closePath();
+    ctx.fill();
+
+    // 측면 (어두운 입체 두께)
+    ctx.fillStyle = shadeHex(color, -42);
+    ctx.beginPath();
+    if (facing > 0) {
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + dx, y + dy);
+      ctx.lineTo(x + dx, y + h + dy);
+      ctx.lineTo(x, y + h);
+    } else {
+      ctx.moveTo(x + w, y);
+      ctx.lineTo(x + w + dx, y + dy);
+      ctx.lineTo(x + w + dx, y + h + dy);
+      ctx.lineTo(x + w, y + h);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // 전면 (원색 + 미세 픽셀 보더)
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.fillRect(x, y + h - 0.8, w, 0.8);
+  }
+
+  // 문자 그리드를 오프스크린 마이크로 복셀 캔버스로 베이크 (고속 60fps용)
+  function bakeGrid(rows, legend, cellSize, depth, facing) {
+    const hCells = rows.length;
+    const wCells = rows[0].length;
+    const pad = 8;
+    const off = document.createElement('canvas');
+    off.width = Math.ceil(wCells * cellSize + pad * 2);
+    off.height = Math.ceil(hCells * cellSize + pad * 2);
+    const octx = off.getContext('2d');
+    octx.imageSmoothingEnabled = false;
+
+    // 뒤에서 앞으로, 아래에서 위로 그려서 3D 큐브 겹침이 자연스럽게 정렬되도록 함
+    const xStart = facing > 0 ? 0 : wCells - 1;
+    const xEnd = facing > 0 ? wCells : -1;
+    const xStep = facing > 0 ? 1 : -1;
+
+    for (let r = hCells - 1; r >= 0; r--) {
+      const rowStr = rows[r];
+      for (let c = xStart; c !== xEnd; c += xStep) {
+        const srcCol = facing > 0 ? c : wCells - 1 - c;
+        const ch = rowStr[srcCol];
+        if (!ch || ch === '.') continue;
+        const color = legend[ch];
+        if (!color) continue;
+        const px = pad + c * cellSize;
+        const py = pad + r * cellSize;
+        drawCube(octx, px, py, cellSize, cellSize, depth, color, facing);
+      }
+    }
+    return off;
+  }
+
+  // ============================
+  // 영웅 8종 정밀 마이크로 복셀 도트 설계 (오른쪽 facing=1 기준)
+  // ============================
+  const HERO_VOXEL_SPECS = {
+    ironman: {
+      palette: {
+        R: '#dc2626', D: '#991b1b', G: '#fbbf24', Y: '#d97706', C: '#00f5d4', W: '#e0fbfc', K: '#1e293b'
+      },
+      head: [
+        '....RRRRRR....',
+        '...RRRRRRRR...',
+        '..RRRGGGGGRR..',
+        '..RRGGGGGGGR..',
+        '..RRGGGGGGGR..',
+        '..RRGGCCCCGR..',
+        '..RRGGWWWWGR..',
+        '..RRRGGGGGGR..',
+        '..RRRRYYYYRR..',
+        '...RRRGGGGGR..',
+        '....RRRRRRR...'
+      ],
+      torso: [
+        '.RRRGGGGGGGRRR.',
+        'RRRRRGGGGGRRRRR',
+        'RRRDDGGCCGDDDRR',
+        'RRRDDGCCCGDDDRR',
+        '.RRDDGGCCGDDDR.',
+        '.RRRRGGGGGRRRR.',
+        '..RRRRDDDDDRR..',
+        '..GGGGRRRRGGGG.',
+        '..DDDDGGGGDDDD.'
+      ],
+      limbMain: '#dc2626',
+      limbSub: '#fbbf24',
+      boot: '#b91c1c',
+      glow: '#00f5d4'
+    },
+    captain: {
+      palette: {
+        B: '#1d4ed8', N: '#1e3a8a', W: '#f8fafc', R: '#ef4444', S: '#f3c6a5', K: '#0f172a', G: '#94a3b8'
+      },
+      head: [
+        '....BBBBBB....',
+        '...BBBBWBBB...',
+        '..BBBBWWWBBB..',
+        '..BBBBW.WBBB..',
+        '..BBBBRRRRRB..',
+        '..BBKKRRRRRB..',
+        '..BBKSSSSSSB..',
+        '...BKSSSSSS...',
+        '...KKSSSSSK...',
+        '....KSSSSK....',
+        '.....KKKK.....'
+      ],
+      torso: [
+        '.GGGBBBBBBBGGG.',
+        'GGGBBBWWWBBBGGG',
+        'BBBBBBWWWBBBBBB',
+        'NNNNBBBBBBBNNNN',
+        '.NNNWWWWWWWNNN.',
+        '.NNNRWRWRWRNNN.',
+        '..NNRWRWRWRNN..',
+        '..KKKKKKKKKKKK.',
+        '..NNNNBBBBNNNN.'
+      ],
+      limbMain: '#1d4ed8',
+      limbSub: '#f8fafc',
+      boot: '#b91c1c',
+      glow: '#60a5fa'
+    },
+    thor: {
+      palette: {
+        S: '#cbd5e1', G: '#64748b', W: '#f8fafc', F: '#f3c6a5', H: '#d97706', B: '#92400e', C: '#90e0ef', A: '#1e293b', R: '#b91c1c'
+      },
+      head: [
+        '.WW........WW.',
+        'WWWS..SSSS..SW',
+        '.WWSSSSSSSSSW.',
+        '..SSSSSSSSSS..',
+        '..GGGSSSSSSG..',
+        '..HHFFCCCGSF..',
+        '..HHFFFFFFSF..',
+        '..HHHBBBBBBH..',
+        '...HHBBBBBBH..',
+        '....BBBBBBB...',
+        '.....BBBBB....'
+      ],
+      torso: [
+        '.SSSAAAAAAASSS.',
+        'SSSAAAAAAAAASSS',
+        'AAACCAAAACCAAAA',
+        'AAACCAAAACCAAAA',
+        '.AAAAAAAAAAAAA.',
+        '.AAAGGAAAGGGAA.',
+        '..AAAAAAAAAAA..',
+        '..GGGGHHHHGGGG.',
+        '..AAAAAAAAAAAA.'
+      ],
+      limbMain: '#334155',
+      limbSub: '#94a3b8',
+      boot: '#1e293b',
+      glow: '#90e0ef'
+    },
+    spiderman: {
+      palette: {
+        R: '#e11d48', D: '#9f1239', B: '#1d4ed8', N: '#1e3a8a', W: '#ffffff', K: '#0f172a'
+      },
+      head: [
+        '....RRRRRR....',
+        '...RDRRRRDR...',
+        '..RRDRRRRDRR..',
+        '..RRRRKKKRRR..',
+        '..RRRKKKKKWR..',
+        '..RRRKKWWWWK..',
+        '..RDRRKKKKKR..',
+        '..RRDRRRRRDR..',
+        '...RRRRRRRR...',
+        '....RDRRDR....',
+        '.....RRRR.....'
+      ],
+      torso: [
+        '.RRRRRRRRRRRRR.',
+        'RRRRRRKKRRRRRRR',
+        'BBRRRKKKKRRRRBB',
+        'BBBRRKKKKRRRBBB',
+        '.BBBRRKKRRRRBB.',
+        '.BBBBRRRRRRBBB.',
+        '..BBBBRRRRBBBB.',
+        '..RRRRRRRRRRRR.',
+        '..BBBBNNNNBBBB.'
+      ],
+      limbMain: '#1d4ed8',
+      limbSub: '#e11d48',
+      boot: '#e11d48',
+      glow: '#ffffff'
+    },
+    cyclops: {
+      palette: {
+        B: '#1d4ed8', N: '#1e3a8a', Y: '#facc15', R: '#ff1e1e', S: '#cbd5e1', F: '#f3c6a5', H: '#78350f'
+      },
+      head: [
+        '...HHHHHHHH...',
+        '..HHHHHHHHHH..',
+        '..HHHBBBBBBH..',
+        '..BBBBBBBBBB..',
+        '..BBSSSSSSSSS.',
+        '..BBSRRRRRRRS.',
+        '..BBSSSSSSSSS.',
+        '...BBFFFFFFF..',
+        '...BBFFFFFFF..',
+        '....BFFFFFB...',
+        '.....FFFFF....'
+      ],
+      torso: [
+        '.BBBYYBBBBYYBB.',
+        'BBBBYYYBBYYYBBB',
+        'BBBBBBYYYYBBBBB',
+        'NNNNBBRRRRBBNNN',
+        '.NNNBBYYYYBBNN.',
+        '.NNBBYYBBYYBBN.',
+        '..NBBYBBBBYBBN.',
+        '..YYYYRRRRYYYY.',
+        '..BBBBNNNNBBBB.'
+      ],
+      limbMain: '#1d4ed8',
+      limbSub: '#facc15',
+      boot: '#eab308',
+      glow: '#ff2a2a'
+    },
+    loki: {
+      palette: {
+        G: '#15803d', D: '#14532d', Y: '#eab308', L: '#fde047', F: '#f3c6a5', K: '#111827', E: '#4ade80'
+      },
+      head: [
+        '.LL........LL.',
+        'YY..........YY',
+        'YY..........YY',
+        '.YY..YYYY..YY.',
+        '..YYYYYYYYYY..',
+        '..KKYYYYYYYY..',
+        '..KKKFFEEEFF..',
+        '..KKKFFFFFFF..',
+        '..KKKKFFFFFF..',
+        '...KKKFFFFF...',
+        '....KKFFFF....'
+      ],
+      torso: [
+        '.YYYGGGGGGGYYY.',
+        'GGYYGGGGGGGYYGG',
+        'GGGGYYGGGYYGGGG',
+        'DDDDGYYYYYGDDDD',
+        '.DDDGGYYYGGDDD.',
+        '.DDDGGGGGGGDDD.',
+        '..DDGGGGGGGDD..',
+        '..YYYYGGGGYYYY.',
+        '..DDDDGGGGDDDD.'
+      ],
+      limbMain: '#15803d',
+      limbSub: '#eab308',
+      boot: '#14532d',
+      glow: '#4ade80'
+    },
+    mystique: {
+      palette: {
+        B: '#2563eb', D: '#1d4ed8', W: '#f8fafc', G: '#cbd5e1', R: '#b91c1c', Y: '#facc15', K: '#451a03'
+      },
+      head: [
+        '...RRRRRRRR...',
+        '..RRRRRRRRRR..',
+        '..RRRRRRRRRR..',
+        '..RRRRBBWWBR..',
+        '..RRRBBBBBBB..',
+        '..RRRBBYYYBB..',
+        '..RRRBBBBBBB..',
+        '...RRBBBBBBB..',
+        '...RBBBBBBBB..',
+        '....BBBBBBB...',
+        '.....BBBBB....'
+      ],
+      torso: [
+        '.DDDWWWWWWWDDD.',
+        'DDDDWWWWWWWDDDD',
+        'WWWWWWDDDWWWWWW',
+        'WWWWWWDDDWWWWWW',
+        '.GGWWWWWWWWWGG.',
+        '.GGWWWWWWWWWGG.',
+        '..GWWWWWWWWWG..',
+        '..KKKKYYYYKKKK.',
+        '..WWWWGGGGWWWW.'
+      ],
+      limbMain: '#2563eb',
+      limbSub: '#f8fafc',
+      boot: '#1e293b',
+      glow: '#60a5fa'
+    },
+    invisible: {
+      palette: {
+        B: '#0284c7', D: '#0369a1', W: '#f8fafc', Y: '#fde047', H: '#eab308', F: '#f3c6a5', C: '#7dd3fc'
+      },
+      head: [
+        '...YYYYYYYY...',
+        '..YYYYYYYYYY..',
+        '..YYYHHHHYYY..',
+        '..YYYYFFFFFF..',
+        '..YYYYFFCCFF..',
+        '..HHHFFFFFFF..',
+        '..YYYFFFFFFF..',
+        '..YYYYFFFFFF..',
+        '..YYYY.FFFF...',
+        '..YYY.........',
+        '..YY..........'
+      ],
+      torso: [
+        '.WWWWWWWWWWWWW.',
+        'WWWWWWWWWWWWWWW',
+        'BBBBBBWWWBBBBBB',
+        'BBBBBWWBWWBBBBB',
+        '.BBBBWWBBBWWBB.',
+        '.BBBBBWWWWWWBB.',
+        '..BBBBBBBBBBB..',
+        '..WWWWCCCCWWWW.',
+        '..DDDDDDDDDDDD.'
+      ],
+      limbMain: '#0284c7',
+      limbSub: '#f8fafc',
+      boot: '#075985',
+      glow: '#7dd3fc'
+    }
+  };
+
+  const modelCache = new Map();
+
+  function getHeroModels(heroKey, facing) {
+    const dir = facing >= 0 ? 1 : -1;
+    const key = `${heroKey}_${dir}`;
+    if (modelCache.has(key)) return modelCache.get(key);
+
+    const spec = HERO_VOXEL_SPECS[heroKey] || HERO_VOXEL_SPECS.ironman;
+    const headCanvas = bakeGrid(spec.head, spec.palette, 2.5, 2.6, dir);
+    const torsoCanvas = bakeGrid(spec.torso, spec.palette, 2.5, 2.8, dir);
+    const models = { headCanvas, torsoCanvas, spec };
+    modelCache.set(key, models);
+    return models;
+  }
+
+  // 다관절 팔·다리용 계단식 마이크로 복셀 블록 체인
+  function drawVoxelLimb(ctx, x1, y1, x2, y2, cubeSize, color, facing) {
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.max(2, Math.ceil(dist / (cubeSize * 0.72)));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const cx = Math.round((x1 + (x2 - x1) * t) / 2) * 2;
+      const cy = Math.round((y1 + (y2 - y1) * t) / 2) * 2;
+      drawCube(ctx, cx - cubeSize / 2, cy - cubeSize / 2, cubeSize, cubeSize, 2.4, color, facing);
+    }
+  }
+
+  // 마이크로 복셀 망토 / 비브라늄 날개
+  function drawVoxelBackgear(ctx, hero, sx, sy, bob, f, animFrame, inAir, isMoving, walkPhase) {
+    if (hero === 'thor' || hero === 'loki') {
+      const capeColor = hero === 'thor' ? '#b91c1c' : '#166534';
+      for (let i = 0; i < 7; i++) {
+        const wave = Math.sin(animFrame * 0.22 + i * 0.5) * (i * 1.1);
+        const cx = sx - f * (8 + i * 2.8 + wave * 0.4);
+        const cy = sy - 50 - bob + i * 5.6;
+        drawCube(ctx, cx - 4, cy, 8 + i * 0.8, 6, 2.5, capeColor, f);
+      }
+    } else if (hero === 'captain') {
+      const lift = inAir ? -12 : isMoving ? Math.sin(walkPhase) * 3 : 0;
+      for (let i = 0; i < 6; i++) {
+        const wx = sx - f * (10 + i * 4.5);
+        const wy = sy - 48 - bob - i * 2.5 + lift * (i * 0.2);
+        drawCube(ctx, wx - 3, wy, 7, 10 - i, 2.2, i % 2 === 0 ? '#64748b' : '#cbd5e1', f);
+      }
+    }
+  }
+
+  // 마이크로 복셀 캐릭터 통합 렌더러
+  function drawMicroVoxelHero(ctx, p, isMe, cameraX, zMin, zMax, animFrame, prevPlayerPos) {
+    const sx = Math.round(p.x - cameraX);
+    const groundZ = p.z;
+    const sy = Math.round(p.z + p.airY);
+
+    const prev = prevPlayerPos.get(p.id) ?? { x: p.x, z: p.z };
+    const isMoving = Math.hypot(p.x - prev.x, p.z - prev.z) > 0.6;
+    prevPlayerPos.set(p.id, { x: p.x, z: p.z });
+
+    const inAir = p.airY < -2;
+    const walkPhase = animFrame * 0.36;
+    const legStride = isMoving && !inAir ? Math.sin(walkPhase) * 11 : 0;
+    const kneeLiftA = isMoving && !inAir ? Math.max(0, Math.cos(walkPhase)) * 6 : inAir ? 8 : 0;
+    const kneeLiftB = isMoving && !inAir ? Math.max(0, -Math.cos(walkPhase)) * 6 : inAir ? 4 : 0;
+    const bob = Math.round(isMoving && !inAir ? Math.abs(Math.cos(walkPhase)) * 3.5 : Math.sin(animFrame * 0.1) * 1.5);
+    const isAttacking = p.attackAnim > 0 || p.skillAnim > 0;
+    const f = p.facing >= 0 ? 1 : -1;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+
+    if (p.invulnTimer > 0 && Math.floor(p.invulnTimer / 3) % 2 === 0) {
+      ctx.globalAlpha = p.hero === 'invisible' && p.invulnTimer > 45 ? 0.28 : 0.58;
+    }
+
+    // 복셀 계단형 그림자 + 팀 구분 복셀 링
+    const shadowScale = Math.max(0.45, 1 + p.airY / 180);
+    const sw = Math.round(44 * shadowScale);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.fillRect(sx - sw / 2, groundZ, sw, 8);
+    ctx.fillRect(sx - sw * 0.35, groundZ - 3, sw * 0.7, 14);
+
+    const teamCol = p.team === 'blue' ? '#4cc9f0' : '#ff4d6d';
+    ctx.fillStyle = teamCol;
+    ctx.fillRect(sx - sw / 2 - 3, groundZ + 2, 4, 4);
+    ctx.fillRect(sx + sw / 2 - 1, groundZ + 2, 4, 4);
+    ctx.fillRect(sx - 6, groundZ + 9, 12, 3);
+
+    if (p.respawnTimer > 0) {
+      ctx.fillStyle = 'rgba(255, 77, 109, 0.92)';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`부활 대기 ${Math.ceil(p.respawnTimer / 30)}초`, sx, groundZ - 24);
+      ctx.restore();
+      return;
+    }
+
+    const depthScale = 0.88 + ((groundZ - zMin) / Math.max(1, zMax - zMin)) * 0.22;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.scale(depthScale, depthScale);
+    ctx.translate(-sx, -sy);
+
+    if (p.slideTimer > 0) {
+      ctx.save();
+      ctx.translate(sx, sy - 14);
+      ctx.rotate(-f * 0.72);
+      ctx.translate(-sx, -(sy - 14));
+    }
+
+    const { headCanvas, torsoCanvas, spec } = getHeroModels(p.hero, f);
+
+    // 1) 아이언맨 복셀 제트 추진 불꽃
+    if (p.hero === 'ironman' && (inAir || isMoving)) {
+      const jetY = sy + (animFrame % 2) * 3;
+      drawCube(ctx, sx - 6, jetY - 2, 5, 6, 2, '#00f5d4', f);
+      drawCube(ctx, sx - 4, jetY + 4, 4, 5, 2, '#fbbf24', f);
+    }
+
+    // 2) 망토 / 날개 복셀
+    drawVoxelBackgear(ctx, p.hero, sx, sy, bob, f, animFrame, inAir, isMoving, walkPhase);
+
+    // 3) 뒷다리 & 뒷팔 복셀 체인
+    const hipX = sx - f * 3;
+    const hipY = sy - 26 - bob;
+    const kneeBX = hipX - legStride * 0.5 + f * 3;
+    const kneeBY = sy - 13 - kneeLiftB;
+    const footBX = hipX - legStride;
+    const footBY = sy - 4 - kneeLiftB * 0.5;
+    drawVoxelLimb(ctx, hipX, hipY, kneeBX, kneeBY, 6.5, shadeHex(spec.limbMain, -28), f);
+    drawVoxelLimb(ctx, kneeBX, kneeBY, footBX, footBY, 6.5, shadeHex(spec.boot, -20), f);
+
+    const shBackX = sx - f * 9;
+    const shBackY = sy - 48 - bob;
+    const handBackX = shBackX - f * (isAttacking ? 12 : 6) + legStride * 0.4;
+    const handBackY = shBackY + 14;
+    drawVoxelLimb(ctx, shBackX, shBackY, handBackX, handBackY, 5.5, shadeHex(spec.limbMain, -25), f);
+
+    // 4) 앞다리 복셀 체인 + 무릎 복셀 패드
+    const hipFrontX = sx + f * 4;
+    const kneeFX = hipFrontX + legStride * 0.55 + f * 4;
+    const kneeFY = sy - 13 - kneeLiftA;
+    const footFX = hipFrontX + legStride;
+    const footFY = sy - 4 - kneeLiftA * 0.5;
+    drawVoxelLimb(ctx, hipFrontX, hipY, kneeFX, kneeFY, 7, spec.limbMain, f);
+    drawVoxelLimb(ctx, kneeFX, kneeFY, footFX, footFY, 7, spec.boot, f);
+    drawCube(ctx, kneeFX - 3, kneeFY - 3, 6, 6, 2.5, spec.limbSub, f);
+
+    // 5) 베이크된 정밀 마이크로 복셀 상체 아머
+    ctx.drawImage(
+      torsoCanvas,
+      Math.round(sx - torsoCanvas.width / 2),
+      Math.round(sy - 56 - bob)
+    );
+
+    // 필살기 오라 (복셀 큐브 링)
+    if (p.skillAnim > 0) {
+      for (let a = 0; a < 8; a++) {
+        const ang = (a / 8) * Math.PI * 2 + animFrame * 0.2;
+        const rx = sx + Math.cos(ang) * 34;
+        const ry = sy - 40 - bob + Math.sin(ang) * 20;
+        drawCube(ctx, rx - 3, ry - 3, 5, 5, 2, spec.glow, f);
+      }
+    }
+
+    // 6) 베이크된 정밀 마이크로 복셀 머리 · 투구
+    ctx.drawImage(
+      headCanvas,
+      Math.round(sx + f * 1 - headCanvas.width / 2),
+      Math.round(sy - 84 - bob)
+    );
+
+    // 7) 앞팔 복셀 체인 + 복셀 무기 (스톰브레이커 / 방패 / 마법진 / 광선차지)
+    const shFrontX = sx + f * 10;
+    const shFrontY = sy - 48 - bob;
+    const elbowFX = shFrontX + f * (isAttacking ? 12 : 4);
+    const elbowFY = shFrontY + (isAttacking ? -2 : 9);
+    const handFX = elbowFX + f * (isAttacking ? 18 : 4) - legStride * 0.35;
+    const handFY = elbowFY + (isAttacking ? -3 : 7);
+
+    drawVoxelLimb(ctx, shFrontX, shFrontY, elbowFX, elbowFY, 6.5, spec.limbMain, f);
+    drawVoxelLimb(ctx, elbowFX, elbowFY, handFX, handFY, 6, spec.limbSub, f);
+
+    if (p.hero === 'thor') {
+      // 복셀 스톰브레이커
+      drawVoxelLimb(ctx, handFX, handFY + 2, handFX + f * 8, handFY - 18, 4, '#78350f', f);
+      drawCube(ctx, handFX + f * 8 - 7, handFY - 25, 14, 9, 3, '#cbd5e1', f);
+      if (animFrame % 8 < 4) {
+        drawCube(ctx, handFX + f * 8 - 2, handFY - 30, 4, 4, 2, '#90e0ef', f);
+      }
+    } else if (p.hero === 'captain') {
+      // 복셀 비브라늄 방패
+      drawCube(ctx, handFX + f * 2 - 8, handFY - 9, 16, 18, 3, '#dc2626', f);
+      drawCube(ctx, handFX + f * 3 - 5, handFY - 6, 10, 12, 2, '#f8fafc', f);
+      drawCube(ctx, handFX + f * 4 - 3, handFY - 3, 6, 6, 2, '#1d4ed8', f);
+    } else if (p.hero === 'loki') {
+      drawCube(ctx, handFX + f * 4 - 3, handFY - 3, 6, 6, 2, '#4ade80', f);
+    } else if (isAttacking) {
+      drawCube(ctx, handFX + f * 6 - 4, handFY - 4, 8, 8, 2.5, spec.glow, f);
+    }
+
+    // 쉴드 복셀 배리어 코너 큐브
+    if (p.shieldTimer > 0) {
+      for (let a = 0; a < 10; a++) {
+        const ang = (a / 10) * Math.PI * 2 + animFrame * 0.1;
+        const bx = sx + Math.cos(ang) * 34;
+        const by = sy - 42 - bob + Math.sin(ang) * 34;
+        drawCube(ctx, bx - 2.5, by - 2.5, 5, 5, 2, '#4ea8de', f);
+      }
+    }
+
+    if (p.slideTimer > 0) {
+      ctx.restore();
+    }
+    ctx.restore(); // depthScale 복구
+
+    // 닉네임 & 복셀 스타일 체력바
+    ctx.fillStyle = isMe ? '#ffd166' : teamCol;
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(p.nickname, sx, sy - 96 - bob);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(sx - 22, sy - 90 - bob, 44, 6);
+    const hpBlocks = Math.ceil((Math.max(0, p.hp) / p.maxHp) * 8);
+    for (let b = 0; b < hpBlocks; b++) {
+      ctx.fillStyle = b < 2 && hpBlocks <= 2 ? '#fbbf24' : teamCol;
+      ctx.fillRect(sx - 21 + b * 5.3, sy - 89 - bob, 4.3, 4);
+    }
+
+    ctx.restore();
+  }
+
+  // ============================
+  // 마이크로 복셀 2.5D 시네마틱 배경
+  // ============================
+  function drawVoxelBackground(ctx, canvas, camX, zMin, animFrame) {
+    const lightningFlash = animFrame % 230 < 4 ? 0.16 : 0;
+    // 계단식 밴딩 하늘 (복셀 레트로-모던 무드)
+    const skyBands = ['#060f0a', '#0b1b13', '#12281c', '#1a222b', '#221b29', '#291d24'];
+    const bandH = Math.ceil(zMin / skyBands.length);
+    skyBands.forEach((col, idx) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(0, idx * bandH, canvas.width, bandH + 1);
+    });
+
+    if (lightningFlash > 0) {
+      ctx.fillStyle = `rgba(112, 224, 0, ${lightningFlash})`;
+      ctx.fillRect(0, 0, canvas.width, zMin);
+    }
+
+    // 멀티버스 복셀 포털 (회전하는 3D 큐브 링)
+    const portalX = Math.round(680 - camX * 0.08);
+    const portalY = 92;
+    for (let i = 0; i < 18; i++) {
+      const ang = (i / 18) * Math.PI * 2 + animFrame * 0.03;
+      const rx = portalX + Math.cos(ang) * 88;
+      const ry = portalY + Math.sin(ang) * 32;
+      drawCube(ctx, rx - 4, ry - 4, 8, 8, 3, i % 2 === 0 ? '#70e000' : '#38b000', 1);
+    }
+    for (let i = 0; i < 10; i++) {
+      const ang = -(i / 10) * Math.PI * 2 - animFrame * 0.05;
+      const rx = portalX + Math.cos(ang) * 48;
+      const ry = portalY + Math.sin(ang) * 18;
+      drawCube(ctx, rx - 3, ry - 3, 6, 6, 2.5, '#4cc9f0', 1);
+    }
+
+    // 원경 3D 복셀 빌딩 & 라트베리아 성채 블록 (0.18x)
+    for (let i = 0; i < 18; i++) {
+      const bx = Math.round(i * 190 - (camX * 0.18) % 190);
+      const bh = 84 + ((i * 52) % 108);
+      drawCube(ctx, bx, zMin - bh, 96, bh, 14, '#131d21', 1);
+
+      if (i % 3 === 0) {
+        // 계단식 피라미드 복셀 성탑
+        drawCube(ctx, bx + 18, zMin - bh - 18, 60, 18, 10, '#182628', 1);
+        drawCube(ctx, bx + 32, zMin - bh - 34, 32, 16, 8, '#1e3030', 1);
+        drawCube(ctx, bx + 42, zMin - bh - 48, 12, 14, 6, '#38b000', 1);
+      }
+      // 복셀 창문 불빛
+      ctx.fillStyle = 'rgba(112, 224, 0, 0.35)';
+      for (let wy = zMin - bh + 16; wy < zMin - 20; wy += 22) {
+        ctx.fillRect(bx + 18, wy, 8, 10);
+        ctx.fillRect(bx + 44, wy, 8, 10);
+        ctx.fillRect(bx + 70, wy, 8, 10);
+      }
+    }
+
+    // 중경 3D 복셀 성벽 기둥 & 복셀 화염 큐브 (0.48x)
+    for (let i = 0; i < 14; i++) {
+      const px = Math.round(i * 260 - (camX * 0.48) % 260);
+      drawCube(ctx, px, zMin - 108, 44, 108, 10, '#1c262e', 1);
+      drawCube(ctx, px - 4, zMin - 116, 52, 10, 10, '#273540', 1);
+      ctx.fillStyle = 'rgba(112, 224, 0, 0.25)';
+      ctx.fillRect(px + 12, zMin - 90, 20, 42);
+
+      if (i % 2 === 1) {
+        const fx = px + 130;
+        const lift = (animFrame + i * 7) % 18;
+        drawCube(ctx, fx - 10, zMin - 14, 20, 14, 5, '#dc2626', 1);
+        drawCube(ctx, fx - 6, zMin - 24 - lift * 0.5, 12, 10, 4, '#f59e0b', 1);
+        drawCube(ctx, fx - 3, zMin - 34 - lift, 6, 6, 3, '#fde047', 1);
+      }
+    }
+
+    // 벨트스크롤 마이크로 복셀 석재 타일 바닥
+    const floorGrad = ctx.createLinearGradient(0, zMin, 0, canvas.height);
+    floorGrad.addColorStop(0, '#1f2d2a');
+    floorGrad.addColorStop(0.65, '#141d24');
+    floorGrad.addColorStop(1, '#0b1017');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, zMin, canvas.width, canvas.height - zMin);
+
+    // 입체 복셀 연석 (상단 경계 블록)
+    for (let cx = -((camX | 0) % 48); cx < canvas.width + 48; cx += 48) {
+      drawCube(ctx, cx, zMin - 4, 46, 10, 5, '#2d4a3e', 1);
+    }
+
+    // 복셀 타일 그리드
+    ctx.strokeStyle = 'rgba(112, 224, 0, 0.14)';
+    ctx.lineWidth = 1.5;
+    for (let i = -2; i < 22; i++) {
+      const lx = Math.round(i * 80 - (camX % 80));
+      ctx.beginPath();
+      ctx.moveTo(lx, zMin + 6);
+      ctx.lineTo(lx - 64, canvas.height);
+      ctx.stroke();
+    }
+    for (let y = zMin + 42; y < canvas.height; y += 46) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
+    }
+  }
+
+  window.DoomVoxel = {
+    drawCube,
+    drawMicroVoxelHero,
+    drawVoxelBackground,
+    shadeHex
+  };
+})();
