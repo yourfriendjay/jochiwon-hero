@@ -370,9 +370,15 @@
     if (modelCache.has(key)) return modelCache.get(key);
 
     const spec = HERO_VOXEL_SPECS[heroKey] || HERO_VOXEL_SPECS.ironman;
+    const whitePalette = {};
+    for (const k of Object.keys(spec.palette)) {
+      whitePalette[k] = '#ffffff';
+    }
     const headCanvas = bakeGrid(spec.head, spec.palette, 2.5, 2.6, dir);
     const torsoCanvas = bakeGrid(spec.torso, spec.palette, 2.5, 2.8, dir);
-    const models = { headCanvas, torsoCanvas, spec };
+    const headFlash = bakeGrid(spec.head, whitePalette, 2.5, 2.6, dir);
+    const torsoFlash = bakeGrid(spec.torso, whitePalette, 2.5, 2.8, dir);
+    const models = { headCanvas, torsoCanvas, headFlash, torsoFlash, spec };
     modelCache.set(key, models);
     return models;
   }
@@ -411,12 +417,12 @@
 
   // 마이크로 복셀 캐릭터 통합 렌더러
   function drawMicroVoxelHero(ctx, p, isMe, cameraX, zMin, zMax, animFrame, prevPlayerPos) {
-    const sx = Math.round(p.x - cameraX);
+    const sx = p.x - cameraX;
     const groundZ = p.z;
-    const sy = Math.round(p.z + p.airY);
+    const sy = p.z + p.airY;
 
     const prev = prevPlayerPos.get(p.id) ?? { x: p.x, z: p.z };
-    const isMoving = Math.hypot(p.x - prev.x, p.z - prev.z) > 0.6;
+    const isMoving = p.moving !== undefined ? Boolean(p.moving) : Math.hypot(p.x - prev.x, p.z - prev.z) > 0.4;
     prevPlayerPos.set(p.id, { x: p.x, z: p.z });
 
     const inAir = p.airY < -2;
@@ -424,8 +430,9 @@
     const legStride = isMoving && !inAir ? Math.sin(walkPhase) * 11 : 0;
     const kneeLiftA = isMoving && !inAir ? Math.max(0, Math.cos(walkPhase)) * 6 : inAir ? 8 : 0;
     const kneeLiftB = isMoving && !inAir ? Math.max(0, -Math.cos(walkPhase)) * 6 : inAir ? 4 : 0;
-    const bob = Math.round(isMoving && !inAir ? Math.abs(Math.cos(walkPhase)) * 3.5 : Math.sin(animFrame * 0.1) * 1.5);
+    const bob = isMoving && !inAir ? Math.abs(Math.cos(walkPhase)) * 3.5 : Math.sin(animFrame * 0.1) * 1.5;
     const isAttacking = p.attackAnim > 0 || p.skillAnim > 0;
+    const isHitFlash = p.hitFlashTimer > 0;
     const f = p.facing >= 0 ? 1 : -1;
 
     ctx.save();
@@ -468,20 +475,24 @@
       ctx.translate(sx, sy - 14);
       ctx.rotate(-f * 0.72);
       ctx.translate(-sx, -(sy - 14));
-    } else if (p.hitFlashTimer > 0) {
-      // 피격 백색 플래시 + 뒤로 젖혀지는 경직 모션
+    } else if (isHitFlash) {
+      // 모바일 GPU 드랍을 유발하는 ctx.filter 대신 고속 오프스크린 화이트 실루엣 + 경직 모션 사용
       ctx.save();
       ctx.translate(sx, sy - 20);
       ctx.rotate(-f * 0.24);
       ctx.translate(-sx, -(sy - 20));
-      ctx.filter = 'brightness(3.8)';
     }
 
-    const { headCanvas, torsoCanvas, spec } = getHeroModels(p.hero, f);
+    const { headCanvas, torsoCanvas, headFlash, torsoFlash, spec } = getHeroModels(p.hero, f);
+    const activeHead = isHitFlash ? headFlash : headCanvas;
+    const activeTorso = isHitFlash ? torsoFlash : torsoCanvas;
+    const limbMainCol = isHitFlash ? '#ffffff' : spec.limbMain;
+    const limbSubCol = isHitFlash ? '#ffffff' : spec.limbSub;
+    const bootCol = isHitFlash ? '#ffffff' : spec.boot;
 
     // 1) 아이언맨 복셀 제트 추진 불꽃
     if (p.hero === 'ironman' && (inAir || isMoving)) {
-      const jetY = sy + (animFrame % 2) * 3;
+      const jetY = sy + (Math.floor(animFrame) % 2) * 3;
       drawCube(ctx, sx - 6, jetY - 2, 5, 6, 2, '#00f5d4', f);
       drawCube(ctx, sx - 4, jetY + 4, 4, 5, 2, '#fbbf24', f);
     }
@@ -496,14 +507,14 @@
     const kneeBY = sy - 13 - kneeLiftB;
     const footBX = hipX - legStride;
     const footBY = sy - 4 - kneeLiftB * 0.5;
-    drawVoxelLimb(ctx, hipX, hipY, kneeBX, kneeBY, 6.5, shadeHex(spec.limbMain, -28), f);
-    drawVoxelLimb(ctx, kneeBX, kneeBY, footBX, footBY, 6.5, shadeHex(spec.boot, -20), f);
+    drawVoxelLimb(ctx, hipX, hipY, kneeBX, kneeBY, 6.5, isHitFlash ? '#e2e8f0' : shadeHex(spec.limbMain, -28), f);
+    drawVoxelLimb(ctx, kneeBX, kneeBY, footBX, footBY, 6.5, isHitFlash ? '#e2e8f0' : shadeHex(spec.boot, -20), f);
 
     const shBackX = sx - f * 9;
     const shBackY = sy - 48 - bob;
     const handBackX = shBackX - f * (isAttacking ? 12 : 6) + legStride * 0.4;
     const handBackY = shBackY + 14;
-    drawVoxelLimb(ctx, shBackX, shBackY, handBackX, handBackY, 5.5, shadeHex(spec.limbMain, -25), f);
+    drawVoxelLimb(ctx, shBackX, shBackY, handBackX, handBackY, 5.5, isHitFlash ? '#e2e8f0' : shadeHex(spec.limbMain, -25), f);
 
     // 4) 앞다리 복셀 체인 + 무릎 복셀 패드
     const hipFrontX = sx + f * 4;
@@ -511,15 +522,15 @@
     const kneeFY = sy - 13 - kneeLiftA;
     const footFX = hipFrontX + legStride;
     const footFY = sy - 4 - kneeLiftA * 0.5;
-    drawVoxelLimb(ctx, hipFrontX, hipY, kneeFX, kneeFY, 7, spec.limbMain, f);
-    drawVoxelLimb(ctx, kneeFX, kneeFY, footFX, footFY, 7, spec.boot, f);
-    drawCube(ctx, kneeFX - 3, kneeFY - 3, 6, 6, 2.5, spec.limbSub, f);
+    drawVoxelLimb(ctx, hipFrontX, hipY, kneeFX, kneeFY, 7, limbMainCol, f);
+    drawVoxelLimb(ctx, kneeFX, kneeFY, footFX, footFY, 7, bootCol, f);
+    drawCube(ctx, kneeFX - 3, kneeFY - 3, 6, 6, 2.5, limbSubCol, f);
 
     // 5) 베이크된 정밀 마이크로 복셀 상체 아머
     ctx.drawImage(
-      torsoCanvas,
-      Math.round(sx - torsoCanvas.width / 2),
-      Math.round(sy - 56 - bob)
+      activeTorso,
+      sx - activeTorso.width / 2,
+      sy - 56 - bob
     );
 
     // 필살기 오라 (복셀 큐브 링)
@@ -534,9 +545,9 @@
 
     // 6) 베이크된 정밀 마이크로 복셀 머리 · 투구
     ctx.drawImage(
-      headCanvas,
-      Math.round(sx + f * 1 - headCanvas.width / 2),
-      Math.round(sy - 84 - bob)
+      activeHead,
+      sx + f * 1 - activeHead.width / 2,
+      sy - 84 - bob
     );
 
     // 7) 앞팔 복셀 체인 + 근접 3타 어퍼컷 모션 + 복셀 무기
@@ -548,8 +559,8 @@
     const handFX = elbowFX + f * (isUppercut ? 6 : isAttacking ? 18 : 4) - legStride * 0.35;
     const handFY = elbowFY + (isUppercut ? -18 : isAttacking ? -3 : 7);
 
-    drawVoxelLimb(ctx, shFrontX, shFrontY, elbowFX, elbowFY, 6.5, spec.limbMain, f);
-    drawVoxelLimb(ctx, elbowFX, elbowFY, handFX, handFY, 6, spec.limbSub, f);
+    drawVoxelLimb(ctx, shFrontX, shFrontY, elbowFX, elbowFY, 6.5, limbMainCol, f);
+    drawVoxelLimb(ctx, elbowFX, elbowFY, handFX, handFY, 6, limbSubCol, f);
 
     if (p.hero === 'thor') {
       // 복셀 스톰브레이커
@@ -612,17 +623,77 @@
   }
 
   // ============================
-  // 마이크로 복셀 2.5D 시네마틱 배경
+  // 마이크로 복셀 2.5D 시네마틱 배경 (모바일 60/120fps 고속 오프스크린 타일 캐싱)
   // ============================
+  let bgCache = null;
+  let cachedFloorGrad = null;
+  let cachedFloorKey = '';
+
+  function ensureBgTiles(zMin) {
+    if (bgCache && bgCache.zMin === zMin) return bgCache;
+
+    // 1) 원경 빌딩 3채 주기 타일 (3 * 190 = 570px)
+    const farPeriod = 570;
+    const farCanvas = document.createElement('canvas');
+    farCanvas.width = farPeriod + 24;
+    farCanvas.height = zMin + 10;
+    const fctx = farCanvas.getContext('2d');
+    for (let i = 0; i < 3; i++) {
+      const bx = 16 + i * 190;
+      const bh = 84 + ((i * 52) % 108);
+      drawCube(fctx, bx, zMin - bh, 96, bh, 14, '#131d21', 1);
+      if (i === 0) {
+        drawCube(fctx, bx + 18, zMin - bh - 18, 60, 18, 10, '#182628', 1);
+        drawCube(fctx, bx + 32, zMin - bh - 34, 32, 16, 8, '#1e3030', 1);
+        drawCube(fctx, bx + 42, zMin - bh - 48, 12, 14, 6, '#38b000', 1);
+      }
+      fctx.fillStyle = 'rgba(112, 224, 0, 0.35)';
+      for (let wy = zMin - bh + 16; wy < zMin - 20; wy += 22) {
+        fctx.fillRect(bx + 18, wy, 8, 10);
+        fctx.fillRect(bx + 44, wy, 8, 10);
+        fctx.fillRect(bx + 70, wy, 8, 10);
+      }
+    }
+
+    // 2) 중경 성벽 기둥 2개 주기 타일 (2 * 260 = 520px)
+    const midPeriod = 520;
+    const midCanvas = document.createElement('canvas');
+    midCanvas.width = midPeriod + 24;
+    midCanvas.height = 140;
+    const mctx = midCanvas.getContext('2d');
+    for (let i = 0; i < 2; i++) {
+      const px = 16 + i * 260;
+      drawCube(mctx, px, 28, 44, 108, 10, '#1c262e', 1);
+      drawCube(mctx, px - 4, 20, 52, 10, 10, '#273540', 1);
+      mctx.fillStyle = 'rgba(112, 224, 0, 0.25)';
+      mctx.fillRect(px + 12, 46, 20, 42);
+    }
+
+    // 3) 상단 연석 8개 주기 타일 (8 * 48 = 384px)
+    const curbPeriod = 384;
+    const curbCanvas = document.createElement('canvas');
+    curbCanvas.width = curbPeriod + 12;
+    curbCanvas.height = 24;
+    const cctx = curbCanvas.getContext('2d');
+    for (let cx = 8; cx < curbPeriod + 8; cx += 48) {
+      drawCube(cctx, cx, 8, 46, 10, 5, '#2d4a3e', 1);
+    }
+
+    bgCache = { zMin, farCanvas, farPeriod, midCanvas, midPeriod, curbCanvas, curbPeriod };
+    return bgCache;
+  }
+
   function drawVoxelBackground(ctx, canvas, camX, zMin, animFrame) {
-    const lightningFlash = animFrame % 230 < 4 ? 0.16 : 0;
-    // 계단식 밴딩 하늘 (복셀 레트로-모던 무드)
+    const tiles = ensureBgTiles(zMin);
+    const lightningFlash = Math.floor(animFrame) % 230 < 4 ? 0.16 : 0;
+
+    // 계단식 밴딩 하늘
     const skyBands = ['#060f0a', '#0b1b13', '#12281c', '#1a222b', '#221b29', '#291d24'];
     const bandH = Math.ceil(zMin / skyBands.length);
-    skyBands.forEach((col, idx) => {
-      ctx.fillStyle = col;
+    for (let idx = 0; idx < skyBands.length; idx++) {
+      ctx.fillStyle = skyBands[idx];
       ctx.fillRect(0, idx * bandH, canvas.width, bandH + 1);
-    });
+    }
 
     if (lightningFlash > 0) {
       ctx.fillStyle = `rgba(112, 224, 0, ${lightningFlash})`;
@@ -630,86 +701,83 @@
     }
 
     // 멀티버스 복셀 포털 (회전하는 3D 큐브 링)
-    const portalX = Math.round(680 - camX * 0.08);
+    const portalX = canvas.width * 0.68 - camX * 0.08;
     const portalY = 92;
-    for (let i = 0; i < 18; i++) {
-      const ang = (i / 18) * Math.PI * 2 + animFrame * 0.03;
-      const rx = portalX + Math.cos(ang) * 88;
-      const ry = portalY + Math.sin(ang) * 32;
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2 + animFrame * 0.03;
+      const rx = portalX + Math.cos(ang) * 84;
+      const ry = portalY + Math.sin(ang) * 30;
       drawCube(ctx, rx - 4, ry - 4, 8, 8, 3, i % 2 === 0 ? '#70e000' : '#38b000', 1);
     }
-    for (let i = 0; i < 10; i++) {
-      const ang = -(i / 10) * Math.PI * 2 - animFrame * 0.05;
-      const rx = portalX + Math.cos(ang) * 48;
-      const ry = portalY + Math.sin(ang) * 18;
+    for (let i = 0; i < 8; i++) {
+      const ang = -(i / 8) * Math.PI * 2 - animFrame * 0.05;
+      const rx = portalX + Math.cos(ang) * 46;
+      const ry = portalY + Math.sin(ang) * 17;
       drawCube(ctx, rx - 3, ry - 3, 6, 6, 2.5, '#4cc9f0', 1);
     }
 
-    // 원경 3D 복셀 빌딩 & 라트베리아 성채 블록 (0.18x)
-    for (let i = 0; i < 18; i++) {
-      const bx = Math.round(i * 190 - (camX * 0.18) % 190);
-      const bh = 84 + ((i * 52) % 108);
-      drawCube(ctx, bx, zMin - bh, 96, bh, 14, '#131d21', 1);
-
-      if (i % 3 === 0) {
-        // 계단식 피라미드 복셀 성탑
-        drawCube(ctx, bx + 18, zMin - bh - 18, 60, 18, 10, '#182628', 1);
-        drawCube(ctx, bx + 32, zMin - bh - 34, 32, 16, 8, '#1e3030', 1);
-        drawCube(ctx, bx + 42, zMin - bh - 48, 12, 14, 6, '#38b000', 1);
-      }
-      // 복셀 창문 불빛
-      ctx.fillStyle = 'rgba(112, 224, 0, 0.35)';
-      for (let wy = zMin - bh + 16; wy < zMin - 20; wy += 22) {
-        ctx.fillRect(bx + 18, wy, 8, 10);
-        ctx.fillRect(bx + 44, wy, 8, 10);
-        ctx.fillRect(bx + 70, wy, 8, 10);
-      }
+    // 1) 캐싱된 원경 빌딩 고속 블리팅
+    const farOffset = ((camX * 0.18) % tiles.farPeriod + tiles.farPeriod) % tiles.farPeriod;
+    for (let x = -farOffset - 16; x < canvas.width + 24; x += tiles.farPeriod) {
+      ctx.drawImage(tiles.farCanvas, x, 0);
     }
 
-    // 중경 3D 복셀 성벽 기둥 & 복셀 화염 큐브 (0.48x)
-    for (let i = 0; i < 14; i++) {
-      const px = Math.round(i * 260 - (camX * 0.48) % 260);
-      drawCube(ctx, px, zMin - 108, 44, 108, 10, '#1c262e', 1);
-      drawCube(ctx, px - 4, zMin - 116, 52, 10, 10, '#273540', 1);
-      ctx.fillStyle = 'rgba(112, 224, 0, 0.25)';
-      ctx.fillRect(px + 12, zMin - 90, 20, 42);
-
-      if (i % 2 === 1) {
-        const fx = px + 130;
-        const lift = (animFrame + i * 7) % 18;
+    // 2) 캐싱된 중경 성벽 기둥 고속 블리팅 + 횃불 애니메이션
+    const midOffset = ((camX * 0.48) % tiles.midPeriod + tiles.midPeriod) % tiles.midPeriod;
+    for (let x = -midOffset - 16; x < canvas.width + 24; x += tiles.midPeriod) {
+      ctx.drawImage(tiles.midCanvas, x, zMin - 136);
+      const fx = x + 16 + 390;
+      if (fx > -30 && fx < canvas.width + 30) {
+        const lift = (animFrame + 7) % 18;
         drawCube(ctx, fx - 10, zMin - 14, 20, 14, 5, '#dc2626', 1);
         drawCube(ctx, fx - 6, zMin - 24 - lift * 0.5, 12, 10, 4, '#f59e0b', 1);
         drawCube(ctx, fx - 3, zMin - 34 - lift, 6, 6, 3, '#fde047', 1);
       }
     }
 
-    // 벨트스크롤 마이크로 복셀 석재 타일 바닥
-    const floorGrad = ctx.createLinearGradient(0, zMin, 0, canvas.height);
-    floorGrad.addColorStop(0, '#1f2d2a');
-    floorGrad.addColorStop(0.65, '#141d24');
-    floorGrad.addColorStop(1, '#0b1017');
-    ctx.fillStyle = floorGrad;
+    // 3) 벨트스크롤 마이크로 복셀 석재 타일 바닥 (세로 화면 확장 영역까지 자연스럽게 렌더링)
+    const floorKey = `${zMin}_${canvas.height}`;
+    if (cachedFloorKey !== floorKey) {
+      cachedFloorKey = floorKey;
+      cachedFloorGrad = ctx.createLinearGradient(0, zMin, 0, canvas.height);
+      cachedFloorGrad.addColorStop(0, '#1f2d2a');
+      cachedFloorGrad.addColorStop(0.6, '#141d24');
+      cachedFloorGrad.addColorStop(1, '#080c12');
+    }
+    ctx.fillStyle = cachedFloorGrad;
     ctx.fillRect(0, zMin, canvas.width, canvas.height - zMin);
 
-    // 입체 복셀 연석 (상단 경계 블록)
-    for (let cx = -((camX | 0) % 48); cx < canvas.width + 48; cx += 48) {
-      drawCube(ctx, cx, zMin - 4, 46, 10, 5, '#2d4a3e', 1);
+    // 4) 캐싱된 상단 연석 고속 블리팅
+    const curbOffset = ((camX % tiles.curbPeriod) + tiles.curbPeriod) % tiles.curbPeriod;
+    for (let x = -curbOffset - 8; x < canvas.width + 24; x += tiles.curbPeriod) {
+      ctx.drawImage(tiles.curbCanvas, x, zMin - 12);
     }
 
-    // 복셀 타일 그리드
-    ctx.strokeStyle = 'rgba(112, 224, 0, 0.14)';
+    // 5) 단일 패스(Single-Path) 복셀 타일 그리드로 드로우 콜 최소화
+    ctx.strokeStyle = 'rgba(112, 224, 0, 0.13)';
     ctx.lineWidth = 1.5;
-    for (let i = -2; i < 22; i++) {
-      const lx = Math.round(i * 80 - (camX % 80));
-      ctx.beginPath();
+    ctx.beginPath();
+    const gridOffset = ((camX % 80) + 80) % 80;
+    const cols = Math.ceil(canvas.width / 80) + 3;
+    for (let i = -1; i < cols; i++) {
+      const lx = i * 80 - gridOffset;
       ctx.moveTo(lx, zMin + 6);
-      ctx.lineTo(lx - 64, canvas.height);
-      ctx.stroke();
+      ctx.lineTo(lx - (canvas.height - zMin) * 0.18, canvas.height);
     }
     for (let y = zMin + 42; y < canvas.height; y += 46) {
-      ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(canvas.width, y);
+    }
+    ctx.stroke();
+
+    // 세로 화면 등에서 전투 하단 경계(zMax=575) 아래 여유 공간이 있을 때 은은한 경기장 하단 경계선 표시
+    if (canvas.height > 610) {
+      ctx.fillStyle = 'rgba(7, 10, 16, 0.45)';
+      ctx.fillRect(0, 588, canvas.width, canvas.height - 588);
+      ctx.strokeStyle = 'rgba(112, 224, 0, 0.25)';
+      ctx.beginPath();
+      ctx.moveTo(0, 588);
+      ctx.lineTo(canvas.width, 588);
       ctx.stroke();
     }
   }

@@ -571,13 +571,20 @@ h1 {
   transition: width 0.1s linear;
 }
 
+.canvas-stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #090c10;
+  border: 1px solid #222a38;
+}
+
 #game-canvas {
   width: 100%;
   height: auto;
   display: block;
-  border-radius: 10px;
   background: #090c10;
-  border: 1px solid #222a38;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -601,114 +608,385 @@ h1 {
   font-weight: 700;
 }
 
-/* Touch Controls (모바일/태블릿 및 좁은 화면 최적화) */
+/* =========================================================
+   모바일 오버레이 원형 조이스틱 & 아케이드 액션 클러스터 (게임화면 위 배치)
+   ========================================================= */
 .touch-controls {
   display: none;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 12px;
-  padding: 4px 6px;
-  gap: 12px;
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
 }
 
-.touch-dpad-cross {
-  display: grid;
-  grid-template-columns: repeat(3, 48px);
-  grid-template-rows: repeat(3, 48px);
-  gap: 4px;
-}
-
-.touch-dpad-cross button {
-  border-radius: 12px;
-  border: 1px solid #35435c;
-  background: rgba(24, 32, 46, 0.92);
-  color: #fff;
-  font-size: 16px;
-  font-weight: 800;
+.joystick-zone {
+  position: absolute;
+  left: calc(18px + env(safe-area-inset-left, 0px));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  width: 126px;
+  height: 126px;
+  pointer-events: auto;
   touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.dpad-up { grid-column: 2; grid-row: 1; }
-.dpad-left { grid-column: 1; grid-row: 2; }
-.dpad-right { grid-column: 3; grid-row: 2; }
-.dpad-down { grid-column: 2; grid-row: 3; }
+.joystick-base {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(15, 23, 36, 0.35) 0%, rgba(10, 15, 24, 0.68) 100%);
+  border: 2px solid rgba(112, 224, 0, 0.42);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), inset 0 0 16px rgba(112, 224, 0, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
-.touch-actions-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 62px);
-  grid-template-rows: repeat(2, 62px);
-  gap: 10px;
+.joystick-zone.active .joystick-base {
+  border-color: rgba(112, 224, 0, 0.85);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55), 0 0 18px rgba(112, 224, 0, 0.28);
+}
+
+.joy-dir {
+  position: absolute;
+  font-size: 10px;
+  color: rgba(226, 232, 240, 0.38);
+  pointer-events: none;
+  font-weight: 900;
+}
+.joy-up { top: 7px; left: 50%; transform: translateX(-50%); }
+.joy-down { bottom: 7px; left: 50%; transform: translateX(-50%); }
+.joy-left { left: 8px; top: 50%; transform: translateY(-50%); }
+.joy-right { right: 8px; top: 50%; transform: translateY(-50%); }
+
+.joystick-knob {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, rgba(158, 240, 26, 0.92), rgba(56, 176, 0, 0.82));
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.touch-actions-cluster {
+  position: absolute;
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: 158px;
+  height: 158px;
+  pointer-events: auto;
+  touch-action: none;
 }
 
 .act-btn {
+  position: absolute;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.22);
+  border: 2px solid rgba(255, 255, 255, 0.38);
   color: #fff;
-  font-weight: 800;
-  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: -0.3px;
   touch-action: none;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  opacity: 0.84;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
 }
 
-.act-atk { background: linear-gradient(135deg, #e63946, #b51724); }
-.act-skill { background: linear-gradient(135deg, #38b000, #1b7a00); }
-.act-jump { background: linear-gradient(135deg, #0284c7, #0369a1); }
-.act-slide { background: linear-gradient(135deg, #d97706, #b45309); }
-
-.touch-controls button.pressed,
-.touch-controls button:active {
-  transform: scale(0.92);
-  filter: brightness(1.3);
+/* 오른손 엄지 부채꼴 아크 배치: 우하단 대형 [공격] + 주변 [필살기/회피/점프] */
+.act-atk {
+  width: 74px;
+  height: 74px;
+  right: 2px;
+  bottom: 2px;
+  font-size: 16px;
+  background: radial-gradient(circle at 35% 30%, #ff4d5a, #b51724);
+  border-width: 2.5px;
 }
 
-@media (max-width: 820px), (hover: none) and (pointer: coarse) {
-  #app {
-    padding: 8px;
+.act-skill {
+  width: 56px;
+  height: 56px;
+  right: 88px;
+  bottom: 6px;
+  font-size: 12.5px;
+  background: radial-gradient(circle at 35% 30%, #52b788, #1b7a00);
+}
+
+.act-slide {
+  width: 54px;
+  height: 54px;
+  right: 76px;
+  bottom: 72px;
+  font-size: 12.5px;
+  background: radial-gradient(circle at 35% 30%, #f59e0b, #b45309);
+}
+
+.act-jump {
+  width: 56px;
+  height: 56px;
+  right: 6px;
+  bottom: 88px;
+  font-size: 12.5px;
+  background: radial-gradient(circle at 35% 30%, #38bdf8, #0369a1);
+}
+
+.touch-actions-cluster button.pressed,
+.touch-actions-cluster button:active {
+  transform: scale(0.91);
+  opacity: 1;
+  filter: brightness(1.22);
+}
+
+/* =========================================================
+   모바일·태블릿 반응형 (세로 Portrait & 가로 Landscape 완벽 대응)
+   ========================================================= */
+@media (max-width: 920px), (hover: none) and (pointer: coarse) {
+  body {
+    /* 모바일에서 GPU 리페인트를 유발하는 fixed 배경 해제 */
+    background-attachment: scroll;
   }
+
+  #app {
+    padding: 10px;
+  }
+
   .auth-card {
     padding: 22px 16px;
   }
+
   .select-card {
     padding: 16px 12px;
   }
+
   .poster-strip {
     grid-template-columns: repeat(5, 1fr);
     gap: 4px;
   }
+
   .poster-strip img {
-    height: 70px;
+    height: 68px;
   }
+
   .hero-select-grid {
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
+
   .hero-card {
     padding: 10px;
   }
+
   .hero-title {
-    font-size: 14px;
+    font-size: 13.5px;
   }
-  .game-wrapper {
-    padding: 8px;
+
+  /* 인게임 진입 시 모바일 풀스크린 모드 (가로·세로 공통) */
+  body.in-game {
+    background: #080c12;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    align-items: stretch;
   }
-  .top-bar {
-    gap: 6px;
-    margin-bottom: 6px;
+
+  body.in-game #app {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    padding: 0;
   }
-  .wave-badge {
-    padding: 4px 7px;
-    font-size: 11px;
-  }
-  .btn.small {
-    padding: 5px 8px;
-    font-size: 11px;
-  }
-  .touch-controls {
+
+  body.in-game #screen-game.active {
+    width: 100%;
+    height: 100%;
     display: flex;
   }
+
+  body.in-game .game-wrapper {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  body.in-game .top-bar {
+    flex-shrink: 0;
+    gap: 5px;
+    margin-bottom: 0;
+    padding: calc(5px + env(safe-area-inset-top, 0px))
+      calc(8px + env(safe-area-inset-right, 0px))
+      5px
+      calc(8px + env(safe-area-inset-left, 0px));
+    background: #0d121b;
+    border-bottom: 1px solid #1e293b;
+  }
+
+  body.in-game .top-left,
+  body.in-game .top-right {
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+
+  body.in-game .wave-badge {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+
+  body.in-game .btn.small {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  body.in-game .canvas-stage {
+    flex: 1;
+    min-height: 0;
+    border: none;
+    border-radius: 0;
+  }
+
+  body.in-game #game-canvas {
+    width: 100%;
+    height: 100%;
+  }
+
+  .touch-controls {
+    display: block;
+  }
+
   .controls-bar {
     display: none;
   }
+}
+
+/* 모바일 세로(Portrait) 화면 미세 조정 */
+@media (max-width: 600px) and (orientation: portrait) {
+  #btn-copy-invite {
+    font-size: 10.5px;
+    padding: 4px 7px;
+  }
+
+  .joystick-zone {
+    left: 14px;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    width: 120px;
+    height: 120px;
+  }
+
+  .joystick-base {
+    width: 112px;
+    height: 112px;
+  }
+
+  .touch-actions-cluster {
+    right: 12px;
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* 모바일 가로(Landscape) 화면 최적화 (낮은 세로 높이에 맞춘 슬림 UI) */
+@media (max-height: 540px) and (orientation: landscape) {
+  body:not(.in-game) {
+    align-items: flex-start;
+    overflow-y: auto;
+  }
+
+  .auth-card {
+    max-width: 560px;
+    padding: 16px 20px;
+  }
+
+  .auth-card h1 {
+    font-size: 24px;
+    margin-bottom: 4px;
+  }
+
+  .auth-card .subtitle {
+    margin-bottom: 12px;
+    font-size: 12.5px;
+  }
+
+  .select-card {
+    max-width: 860px;
+    padding: 12px 16px;
+  }
+
+  .poster-strip {
+    display: none;
+  }
+
+  .hero-select-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .hero-card {
+    padding: 8px;
+  }
+
+  .hero-title {
+    font-size: 12px;
+  }
+
+  .hero-card p {
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+
+  body.in-game .top-bar {
+    padding-top: 3px;
+    padding-bottom: 3px;
+    flex-wrap: nowrap;
+  }
+
+  body.in-game .wave-badge,
+  body.in-game .btn.small {
+    font-size: 10.5px;
+    padding: 3px 6px;
+    white-space: nowrap;
+  }
+
+  .joystick-zone {
+    width: 108px;
+    height: 108px;
+    left: calc(14px + env(safe-area-inset-left, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .joystick-base {
+    width: 102px;
+    height: 102px;
+  }
+
+  .joystick-knob {
+    width: 44px;
+    height: 44px;
+  }
+
+  .touch-actions-cluster {
+    width: 142px;
+    height: 142px;
+    right: calc(14px + env(safe-area-inset-right, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .act-atk { width: 66px; height: 66px; font-size: 14.5px; }
+  .act-skill { width: 50px; height: 50px; right: 78px; bottom: 4px; font-size: 11.5px; }
+  .act-slide { width: 48px; height: 48px; right: 68px; bottom: 64px; font-size: 11.5px; }
+  .act-jump { width: 50px; height: 50px; right: 4px; bottom: 78px; font-size: 11.5px; }
 }
 
 /* Result Overlay */

@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>어벤져스: 둠스데이 - 난투극</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -117,7 +117,30 @@
           </div>
         </div>
 
-        <canvas id="game-canvas" width="960" height="600"></canvas>
+        <div id="canvas-stage" class="canvas-stage">
+          <canvas id="game-canvas" width="960" height="600"></canvas>
+
+          <div id="touch-controls" class="touch-controls">
+            <!-- 동그란 가상 아날로그 조이스틱 (게임화면 좌측 하단 오버레이) -->
+            <div id="joystick-zone" class="joystick-zone" aria-label="이동 조이스틱">
+              <div class="joystick-base">
+                <span class="joy-dir joy-up">▲</span>
+                <span class="joy-dir joy-down">▼</span>
+                <span class="joy-dir joy-left">◀</span>
+                <span class="joy-dir joy-right">▶</span>
+                <div id="joystick-knob" class="joystick-knob"></div>
+              </div>
+            </div>
+
+            <!-- 아케이드 원형 액션 버튼 클러스터 (게임화면 우측 하단 오버레이) -->
+            <div class="touch-actions-cluster">
+              <button type="button" class="act-btn act-jump" data-key="jump">점프</button>
+              <button type="button" class="act-btn act-slide" data-key="dash">회피</button>
+              <button type="button" class="act-btn act-skill" data-key="skill">필살기</button>
+              <button type="button" class="act-btn act-atk" data-key="attack">공격</button>
+            </div>
+          </div>
+        </div>
 
         <div class="controls-bar">
           <span>이동(상하좌우): <code>W/A/S/D</code> 또는 <code>방향키</code></span>
@@ -126,21 +149,6 @@
           <span>필살기: <code>K/X</code></span>
           <span>슬라이딩 회피: <code>방향키 + L</code></span>
           <span>나가기: <code>ESC</code></span>
-        </div>
-
-        <div id="touch-controls" class="touch-controls">
-          <div class="touch-dpad-cross">
-            <button class="dpad-up" data-key="up" aria-label="위">▲</button>
-            <button class="dpad-left" data-key="left" aria-label="왼쪽">◀</button>
-            <button class="dpad-right" data-key="right" aria-label="오른쪽">▶</button>
-            <button class="dpad-down" data-key="down" aria-label="아래">▼</button>
-          </div>
-          <div class="touch-actions-grid">
-            <button class="act-btn act-atk" data-key="attack">공격</button>
-            <button class="act-btn act-skill" data-key="skill">필살기</button>
-            <button class="act-btn act-jump" data-key="jump">점프</button>
-            <button class="act-btn act-slide" data-key="dash">슬라이딩</button>
-          </div>
         </div>
 
         <!-- 나가기 확인 오버레이 (ESC 2회) -->
