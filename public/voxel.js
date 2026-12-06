@@ -468,6 +468,13 @@
       ctx.translate(sx, sy - 14);
       ctx.rotate(-f * 0.72);
       ctx.translate(-sx, -(sy - 14));
+    } else if (p.hitFlashTimer > 0) {
+      // 피격 백색 플래시 + 뒤로 젖혀지는 경직 모션
+      ctx.save();
+      ctx.translate(sx, sy - 20);
+      ctx.rotate(-f * 0.24);
+      ctx.translate(-sx, -(sy - 20));
+      ctx.filter = 'brightness(3.8)';
     }
 
     const { headCanvas, torsoCanvas, spec } = getHeroModels(p.hero, f);
@@ -532,13 +539,14 @@
       Math.round(sy - 84 - bob)
     );
 
-    // 7) 앞팔 복셀 체인 + 복셀 무기 (스톰브레이커 / 방패 / 마법진 / 광선차지)
+    // 7) 앞팔 복셀 체인 + 근접 3타 어퍼컷 모션 + 복셀 무기
+    const isUppercut = isAttacking && p.meleeStep === 3;
     const shFrontX = sx + f * 10;
     const shFrontY = sy - 48 - bob;
-    const elbowFX = shFrontX + f * (isAttacking ? 12 : 4);
-    const elbowFY = shFrontY + (isAttacking ? -2 : 9);
-    const handFX = elbowFX + f * (isAttacking ? 18 : 4) - legStride * 0.35;
-    const handFY = elbowFY + (isAttacking ? -3 : 7);
+    const elbowFX = shFrontX + f * (isUppercut ? 8 : isAttacking ? 12 : 4);
+    const elbowFY = shFrontY + (isUppercut ? -12 : isAttacking ? -2 : 9);
+    const handFX = elbowFX + f * (isUppercut ? 6 : isAttacking ? 18 : 4) - legStride * 0.35;
+    const handFY = elbowFY + (isUppercut ? -18 : isAttacking ? -3 : 7);
 
     drawVoxelLimb(ctx, shFrontX, shFrontY, elbowFX, elbowFY, 6.5, spec.limbMain, f);
     drawVoxelLimb(ctx, elbowFX, elbowFY, handFX, handFY, 6, spec.limbSub, f);
@@ -571,7 +579,7 @@
       }
     }
 
-    if (p.slideTimer > 0) {
+    if (p.slideTimer > 0 || p.hitFlashTimer > 0) {
       ctx.restore();
     }
     ctx.restore(); // depthScale 복구
@@ -696,10 +704,123 @@
     }
   }
 
+  // 영웅별 고유 타격 스파크 & 근접 3연타 스윙 연출
+  function drawHeroHitSpark(ctx, ef, cameraX, alpha) {
+    const sx = Math.round(ef.x - cameraX);
+    const sy = Math.round(ef.y);
+    const scale = ef.heavy ? 1.45 : 1.0;
+    const r = (1 - alpha) * 34 * scale + 8;
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, alpha * 1.3);
+
+    if (ef.hero === 'thor') {
+      // 청백색 번개 갈래 스파크
+      ctx.strokeStyle = '#90e0ef';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + alpha * 2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + Math.cos(ang) * r * 0.6, sy + Math.sin(ang) * r * 0.6 - 5);
+        ctx.lineTo(sx + Math.cos(ang) * r * 1.25, sy + Math.sin(ang) * r * 1.25);
+        ctx.stroke();
+      }
+      drawCube(ctx, sx - 5, sy - 5, 10, 10, 3, '#ffffff', 1);
+    } else if (ef.hero === 'captain') {
+      // 비브라늄 성조기 별 + 복셀 충격 링
+      const cols = ['#1d4ed8', '#f8fafc', '#ef4444'];
+      for (let i = 0; i < 9; i++) {
+        const ang = (i / 9) * Math.PI * 2;
+        drawCube(ctx, sx + Math.cos(ang) * r - 3, sy + Math.sin(ang) * r - 3, 6, 6, 2.5, cols[i % 3], 1);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${Math.round(20 * scale)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('★', sx, sy + 7);
+    } else if (ef.hero === 'cyclops') {
+      // 강렬한 루비 십자(+) 광선 폭발
+      const len = r * 1.35;
+      ctx.fillStyle = '#ff1e1e';
+      ctx.fillRect(sx - len, sy - 4, len * 2, 8);
+      ctx.fillRect(sx - 4, sy - len, 8, len * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx - len * 0.7, sy - 2, len * 1.4, 4);
+      ctx.fillRect(sx - 2, sy - len * 0.7, 4, len * 1.4);
+    } else if (ef.hero === 'loki') {
+      // 에메랄드 X자 쌍단검 베기 궤적
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 4;
+      const d = r * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(sx - d, sy - d);
+      ctx.lineTo(sx + d, sy + d);
+      ctx.moveTo(sx + d, sy - d);
+      ctx.lineTo(sx - d, sy + d);
+      ctx.stroke();
+    } else if (ef.hero === 'spiderman') {
+      // 흰색 방사형 거미줄 임팩트
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + Math.cos(ang) * r, sy + Math.sin(ang) * r);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(sx, sy, r * 0.65, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (ef.hero === 'invisible') {
+      // 하늘색 크리스탈 다이아몬드 포스 파열
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - r);
+      ctx.lineTo(sx + r, sy);
+      ctx.lineTo(sx, sy + r);
+      ctx.lineTo(sx - r, sy);
+      ctx.closePath();
+      ctx.stroke();
+    } else {
+      // 아이언맨 플라즈마 / 미스틱 골드 크리티컬 코어
+      const col = ef.hero === 'ironman' ? '#00f5d4' : '#fbbf24';
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + alpha;
+        drawCube(ctx, sx + Math.cos(ang) * r - 3.5, sy + Math.sin(ang) * r - 3.5, 7, 7, 3, col, 1);
+      }
+      drawCube(ctx, sx - 5, sy - 5, 10, 10, 3, '#ffffff', 1);
+    }
+    ctx.restore();
+  }
+
+  function drawMeleeSwing(ctx, ef, cameraX, alpha) {
+    const sx = Math.round(ef.x - cameraX);
+    const sy = Math.round(ef.y);
+    const spec = HERO_VOXEL_SPECS[ef.hero] || HERO_VOXEL_SPECS.ironman;
+    const f = ef.facing || 1;
+    const count = ef.step === 3 ? 7 : 5;
+    const radius = ef.step === 3 ? 34 : ef.step === 2 ? 26 : 20;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1) - 0.5;
+      const ang = ef.step === 3 ? -t * 2.1 - 0.6 : t * 1.7;
+      const bx = sx + f * Math.cos(ang) * radius - 4;
+      const by = sy + Math.sin(ang) * radius - 4;
+      drawCube(ctx, bx, by, ef.step === 3 ? 9 : 7, ef.step === 3 ? 9 : 7, 3, ef.step === 3 ? '#ffd166' : spec.glow, f);
+    }
+    ctx.restore();
+  }
+
   window.DoomVoxel = {
     drawCube,
     drawMicroVoxelHero,
     drawVoxelBackground,
+    drawHeroHitSpark,
+    drawMeleeSwing,
     shadeHex
   };
 })();

@@ -76,6 +76,10 @@ const ambientEmbers = Array.from({ length: 34 }, (_, i) => ({
   speedX: (i % 2 === 0 ? 1 : -1) * 0.35
 }));
 let screenShake = 0;
+let hitStopFrames = 0;
+let myComboCount = 0;
+let myComboTimer = 0;
+let myComboPop = 0;
 let bannerText = '';
 let bannerTimer = 0;
 
@@ -362,16 +366,61 @@ socket.on('brawl_state', (state) => {
       bannerText = eff.text;
       bannerTimer = 100;
       playSfx('ui');
-    } else if (eff.type === 'dmg') {
+    } else if (eff.type === 'hit_impact' || eff.type === 'dmg') {
+      const isMine = eff.attackerId === socket.id;
+      const isHeavy = Boolean(eff.heavy);
       floatingTexts.push({
-        x: eff.x + (Math.random() - 0.5) * 16,
-        y: eff.y,
-        text: `-${eff.value}`,
-        color: eff.color,
-        life: 32
+        x: eff.x + (Math.random() - 0.5) * 18,
+        y: eff.y - 16,
+        text: isHeavy ? `-${eff.value}!` : `-${eff.value}`,
+        color: isHeavy ? '#ffd166' : '#ff4d6d',
+        size: isHeavy ? 20 : 15,
+        life: 34
       });
-      spawnParticles(eff.x, eff.y + 20, eff.color, 7, 4);
-      playSfx('hit');
+
+      const sparkCols = {
+        thor: '#90e0ef',
+        captain: '#60a5fa',
+        ironman: '#00f5d4',
+        cyclops: '#ff2a2a',
+        loki: '#4ade80',
+        spiderman: '#f8fafc',
+        mystique: '#fbbf24',
+        invisible: '#7dd3fc'
+      };
+      const pCol = sparkCols[eff.hero] || '#ff4d6d';
+      spawnParticles(eff.x, eff.y, pCol, isHeavy ? 16 : 9, isHeavy ? 6.5 : 4.5);
+      visualEffects.push({
+        type: 'hero_spark',
+        x: eff.x,
+        y: eff.y,
+        hero: eff.hero || 'ironman',
+        heavy: isHeavy,
+        life: 14,
+        maxLife: 14
+      });
+
+      if (window.DoomAudio && window.DoomAudio.playHeroHitSfx) {
+        window.DoomAudio.playHeroHitSfx(eff.hero, isHeavy);
+      } else {
+        playSfx('hit');
+      }
+
+      if (eff.killed && window.DoomAudio && window.DoomAudio.playKillStinger) {
+        window.DoomAudio.playKillStinger();
+      }
+
+      if (isMine) {
+        myComboCount = eff.combo || myComboCount + 1;
+        myComboTimer = 95;
+        myComboPop = 8;
+        screenShake = Math.max(screenShake, isHeavy ? 13 : 5);
+        if (isHeavy) {
+          hitStopFrames = Math.max(hitStopFrames, eff.killed ? 4 : 3);
+        }
+      }
+    } else if (eff.type === 'melee_swing') {
+      visualEffects.push({ ...eff, life: 10, maxLife: 10 });
     } else {
       visualEffects.push({ ...eff, life: 20, maxLife: 20 });
       if (eff.type === 'explosion') {
@@ -1150,6 +1199,29 @@ function drawHUD(state) {
     ctx.textAlign = 'left';
   });
 
+  // 아케이드 연속 타격 콤보 카운터 (2 HIT 이상일 때 좌측 중앙에 역동적으로 표시)
+  if (myComboTimer > 0) {
+    myComboTimer--;
+    if (myComboPop > 0) myComboPop--;
+    if (myComboCount >= 2) {
+      ctx.save();
+      const popScale = 1 + myComboPop * 0.06;
+      ctx.translate(82, 138);
+      ctx.scale(popScale, popScale);
+      ctx.fillStyle = myComboCount >= 5 ? '#ffd166' : '#70e000';
+      ctx.strokeStyle = '#0b0e14';
+      ctx.lineWidth = 4;
+      ctx.font = 'italic 900 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeText(`${myComboCount} HIT!`, 0, 0);
+      ctx.fillText(`${myComboCount} HIT!`, 0, 0);
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText('COMBO', 0, 16);
+      ctx.restore();
+    }
+  }
+
   if (bannerTimer > 0) {
     bannerTimer--;
     ctx.save();
@@ -1167,8 +1239,14 @@ function drawHUD(state) {
 
 function render() {
   requestAnimationFrame(render);
-  animFrame++;
   if (!latestState) return;
+
+  // 히트스톱 (강타·처치 적중 순간 2~4프레임 역경직 정지로 묵직한 타격감 연출)
+  if (hitStopFrames > 0) {
+    hitStopFrames--;
+    return;
+  }
+  animFrame++;
 
   const me = latestState.players.find((p) => p.id === socket.id) || latestState.players[0];
   if (me) {
@@ -1290,6 +1368,10 @@ function render() {
           1
         );
       }
+    } else if (Voxel && ef.type === 'hero_spark') {
+      Voxel.drawHeroHitSpark(ctx, ef, cameraX, alpha);
+    } else if (Voxel && ef.type === 'melee_swing') {
+      Voxel.drawMeleeSwing(ctx, ef, cameraX, alpha);
     } else if (Voxel && ef.type === 'slash') {
       for (let s = -3; s <= 3; s++) {
         Voxel.drawCube(ctx, sx + s * 6, ef.y + Math.abs(s) * 5 - 15, 8, 8, 3, ef.color || '#60a5fa', ef.facing || 1);
@@ -1320,10 +1402,13 @@ function render() {
   for (let i = floatingTexts.length - 1; i >= 0; i--) {
     const ft = floatingTexts[i];
     ctx.fillStyle = ft.color;
-    ctx.font = 'bold 15px sans-serif';
+    ctx.font = `bold ${ft.size || 15}px sans-serif`;
+    ctx.strokeStyle = '#0b0e14';
+    ctx.lineWidth = 3;
     ctx.textAlign = 'center';
+    ctx.strokeText(ft.text, ft.x - cameraX, ft.y);
     ctx.fillText(ft.text, ft.x - cameraX, ft.y);
-    ft.y -= 1.2;
+    ft.y -= 1.3;
     ft.life--;
     if (ft.life <= 0) floatingTexts.splice(i, 1);
   }

@@ -458,15 +458,94 @@
     }
   }
 
+  // 강타·필살기·처치 순간 BGM 볼륨을 살짝 눌러 타격감을 살리는 사이드체인 더킹
+  function duckBgm(holdSec = 0.24) {
+    if (!ctx || !bgmBus || !enabled) return;
+    const now = ctx.currentTime;
+    bgmBus.gain.cancelScheduledValues(now);
+    bgmBus.gain.setValueAtTime(bgmBus.gain.value, now);
+    bgmBus.gain.linearRampToValueAtTime(0.13, now + 0.02);
+    bgmBus.gain.linearRampToValueAtTime(0.42, now + holdSec);
+  }
+
+  // 영웅 8종 고유 재질감 타격음 분리
+  function playHeroHitSfx(heroKey, isHeavy = false) {
+    const c = ensureContext();
+    if (!c || !enabled) return;
+    if (isHeavy) {
+      duckBgm(0.22);
+      playSimpleTone(115, 0.2, 'sine', sfxGain, 0.45, 34); // 묵직한 서브 바디 임팩트
+    }
+    switch (heroKey) {
+      case 'thor':
+        // 금속 둔기 강타음 + 전기 스파크 파열
+        playSimpleTone(185, 0.16, 'triangle', sfxGain, 0.34, 65);
+        playSimpleTone(420, 0.11, 'square', sfxGain, 0.18, 180);
+        playNoise(0.15, 2600, sfxGain, 0.28, true);
+        break;
+      case 'captain':
+        // 비브라늄 방패 금속 공명음 ('깡!')
+        playSimpleTone(740, 0.22, 'sine', sfxGain, 0.28, 690);
+        playSimpleTone(1110, 0.18, 'triangle', sfxGain, 0.2, 980);
+        playSimpleTone(160, 0.12, 'sine', sfxGain, 0.3, 55);
+        break;
+      case 'ironman':
+        // 플라즈마 열선 타격음
+        playSimpleTone(560, 0.14, 'sawtooth', sfxGain, 0.24, 140);
+        playNoise(0.1, 3200, sfxGain, 0.2, false);
+        break;
+      case 'cyclops':
+        // 루비 레이저 관통 지짐음
+        playSimpleTone(960, 0.15, 'sawtooth', sfxGain, 0.26, 190);
+        playSimpleTone(480, 0.13, 'square', sfxGain, 0.18, 95);
+        break;
+      case 'spiderman':
+        // 거미줄 착 감기는 소리 + 빠른 타격 펀치
+        playNoise(0.09, 3800, sfxGain, 0.24, false);
+        playSimpleTone(240, 0.11, 'triangle', sfxGain, 0.28, 75);
+        break;
+      case 'loki':
+        // 예리한 마법 단검 베기음 ('서걱!')
+        playNoise(0.11, 4600, sfxGain, 0.26, true);
+        playSimpleTone(1350, 0.1, 'sawtooth', sfxGain, 0.18, 420);
+        break;
+      case 'mystique':
+        // 날카로운 탄환 파열음 + 격투 타격
+        playNoise(0.08, 2200, sfxGain, 0.32, false);
+        playSimpleTone(310, 0.09, 'square', sfxGain, 0.22, 85);
+        break;
+      case 'invisible':
+        // 크리스탈 포스필드 유리 공명 파열음
+        playSimpleTone(1180, 0.18, 'sine', sfxGain, 0.24, 580);
+        playSimpleTone(1760, 0.14, 'triangle', sfxGain, 0.16, 880);
+        break;
+      default:
+        playSimpleTone(230, 0.1, 'square', sfxGain, 0.2, 85);
+        break;
+    }
+  }
+
+  // 적 처치(Kill) 순간 오케스트라 브라스 스팅어 + 더킹
+  function playKillStinger() {
+    const c = ensureContext();
+    if (!c || !enabled) return;
+    duckBgm(0.36);
+    playTimpani(38, 0.55, true);
+    playBrass(62, 0.35, 0.26, true);
+    playBrass(69, 0.35, 0.22, true);
+  }
+
   function playSfx(kind) {
     const c = ensureContext();
     if (!c || !enabled) return;
     switch (kind) {
       case 'thunder':
+        duckBgm(0.28);
         playNoise(0.48, 420, sfxGain, 0.52, true);
         playSimpleTone(160, 0.42, 'sawtooth', sfxGain, 0.36, 36);
         break;
       case 'beam':
+        duckBgm(0.25);
         playSimpleTone(820, 0.32, 'sawtooth', sfxGain, 0.24, 240);
         playSimpleTone(410, 0.32, 'square', sfxGain, 0.18, 120);
         break;
@@ -482,6 +561,7 @@
         playSimpleTone(220, 0.09, 'square', sfxGain, 0.16, 90);
         break;
       case 'shockwave':
+        duckBgm(0.24);
         playSimpleTone(320, 0.28, 'sine', sfxGain, 0.32, 70);
         playNoise(0.22, 900, sfxGain, 0.22, true);
         break;
@@ -505,6 +585,8 @@
     stopBgm,
     setEnabled,
     playSfx,
+    playHeroHitSfx,
+    playKillStinger,
     getCurrentTrack: () => currentTrack,
     isEnabled: () => enabled
   };

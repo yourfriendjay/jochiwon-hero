@@ -82,6 +82,12 @@ function createFighter(id, nickname, heroKey, team, isBot = false) {
     skillAnim: 0,
     dashCd: 0,
     slideTimer: 0,
+    hitFlashTimer: 0,
+    hitStunTimer: 0,
+    meleeStep: 0,
+    meleeWindow: 0,
+    comboCount: 0,
+    comboTimer: 0,
     invulnTimer: 45,
     shieldTimer: 0,
     slowTimer: 0,
@@ -212,6 +218,12 @@ function resetArenaRound(arena) {
     f.skillAnim = 0;
     f.dashCd = 0;
     f.slideTimer = 0;
+    f.hitFlashTimer = 0;
+    f.hitStunTimer = 0;
+    f.meleeStep = 0;
+    f.meleeWindow = 0;
+    f.comboCount = 0;
+    f.comboTimer = 0;
     f.invulnTimer = 45;
     f.shieldTimer = 0;
     f.slowTimer = 0;
@@ -223,23 +235,45 @@ function resetArenaRound(arena) {
   syncAllBots(arena);
 }
 
-function damageFighter(arena, target, amount, attacker) {
+function damageFighter(arena, target, amount, attacker, opts = {}) {
   if (target.respawnTimer > 0 || target.invulnTimer > 0 || target.shieldTimer > 0) return;
   if (attacker && attacker.team === target.team) return;
 
-  target.hp = Math.max(0, target.hp - amount);
-  target.invulnTimer = 14;
-  if (attacker) attacker.score += amount;
+  const { knockback = 5.5, launchY = 0, heavy = false, dir = 0 } = opts;
+  const pushDir = dir || (attacker ? (target.x >= attacker.x ? 1 : -1) : -target.facing);
 
+  target.hp = Math.max(0, target.hp - amount);
+  target.invulnTimer = heavy ? 11 : 5;
+  target.hitFlashTimer = heavy ? 8 : 5;
+  target.hitStunTimer = heavy ? 8 : 3;
+  target.vx = pushDir * knockback;
+  if (launchY < 0 && target.airY >= -12) {
+    target.vy = launchY;
+  }
+
+  let combo = 1;
+  if (attacker) {
+    attacker.score += amount;
+    attacker.comboCount = attacker.comboTimer > 0 ? attacker.comboCount + 1 : 1;
+    attacker.comboTimer = 55;
+    combo = attacker.comboCount;
+  }
+
+  const killed = target.hp <= 0;
   arena.effects.push({
-    type: 'dmg',
+    type: 'hit_impact',
     x: target.x,
-    y: target.z + target.airY - 68,
+    y: target.z + target.airY - 48,
     value: amount,
-    color: '#ff4d6d'
+    attackerId: attacker ? attacker.id : null,
+    hero: attacker ? attacker.hero : 'ironman',
+    heavy: heavy || killed,
+    killed,
+    combo,
+    facing: pushDir
   });
 
-  if (target.hp <= 0) {
+  if (killed) {
     target.deaths += 1;
     target.respawnTimer = 3 * TICK_RATE;
     if (attacker) {
@@ -360,6 +394,16 @@ function updateArena(arena) {
     if (p.skillAnim > 0) p.skillAnim--;
     if (p.dashCd > 0) p.dashCd--;
     if (p.slideTimer > 0) p.slideTimer--;
+    if (p.hitFlashTimer > 0) p.hitFlashTimer--;
+    if (p.hitStunTimer > 0) p.hitStunTimer--;
+    if (p.meleeWindow > 0) {
+      p.meleeWindow--;
+      if (p.meleeWindow === 0) p.meleeStep = 0;
+    }
+    if (p.comboTimer > 0) {
+      p.comboTimer--;
+      if (p.comboTimer === 0) p.comboCount = 0;
+    }
     if (p.invulnTimer > 0) p.invulnTimer--;
     if (p.shieldTimer > 0) p.shieldTimer--;
     if (p.slowTimer > 0) p.slowTimer--;
@@ -397,9 +441,9 @@ function updateArena(arena) {
       arena.effects.push({ type: 'slide', x: p.x, y: p.z + p.airY - 12, facing: p.facing, color: stats.accent });
     }
 
-    if (p.slideTimer > 0) {
-      p.vx *= 0.92;
-      p.vz *= 0.92;
+    if (p.slideTimer > 0 || p.hitStunTimer > 0) {
+      p.vx *= 0.88;
+      p.vz *= 0.88;
     } else {
       p.vx = p.vx * 0.45 + moveX * 0.55;
       if (Math.abs(moveX) > 0 && Math.abs(p.vx) < stats.speed) p.vx = moveX;
@@ -432,42 +476,68 @@ function updateArena(arena) {
     const allies = activeFighters.filter((a) => a.team === p.team && a.respawnTimer === 0);
     const opponents = activeFighters.filter((o) => o.team !== p.team && o.respawnTimer === 0);
 
-    if (p.input.attack && p.attackCd <= 0) {
-      p.attackCd = stats.attackCooldown;
-      p.attackAnim = 10;
+    if (p.input.attack && p.attackCd <= 0 && p.hitStunTimer === 0) {
       const projY = p.z + p.airY - 40;
-      if (p.hero === 'ironman') {
-        // 트윈 리펄서 빔 2발
-        [-6, 6].forEach((offsetY) => {
-          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'repulsor', x: p.x + p.facing * 24, y: projY + offsetY, vx: p.facing * 16, vy: 0, damage: 13, life: 42, color: '#00f5d4' });
+      const meleeTargets = opponents.filter((o) => {
+        const dx = (o.x - p.x) * p.facing;
+        return dx > -18 && dx < 84 && Math.abs(o.z - p.z) < 46 && Math.abs(o.airY - p.airY) < 55;
+      });
+
+      if (meleeTargets.length > 0) {
+        // 근접 시 벨트스크롤 3연타 격투 콤보 발동 (1타 잽 -> 2타 훅 -> 3타 스매시 어퍼컷 피니시!)
+        p.meleeStep = p.meleeWindow > 0 ? (p.meleeStep % 3) + 1 : 1;
+        p.meleeWindow = 24;
+        p.attackAnim = 10;
+
+        const isFinisher = p.meleeStep === 3;
+        p.attackCd = isFinisher ? 14 : p.meleeStep === 2 ? 8 : 7;
+        p.vx = p.facing * (isFinisher ? 9 : 5);
+
+        const dmg = isFinisher ? 34 : p.meleeStep === 2 ? 20 : 16;
+        const kb = isFinisher ? 16 : p.meleeStep === 2 ? 6.5 : 4;
+        const launchY = isFinisher ? -8.5 : 0;
+
+        arena.effects.push({
+          type: 'melee_swing',
+          x: p.x + p.facing * 36,
+          y: projY,
+          facing: p.facing,
+          step: p.meleeStep,
+          hero: p.hero
         });
-      } else if (p.hero === 'captain') {
-        // 비브라늄 방패 투척 (관통 부메랑)
-        arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'shield', x: p.x + p.facing * 20, y: projY, vx: p.facing * 14, vy: 0, damage: 25, pierce: true, boomerang: true, life: 36, color: '#e63946' });
-      } else if (p.hero === 'thor') {
-        // 토르 기본 무기: 망치(스톰브레이커) 투척 -> 관통 후 부메랑 복귀!
-        arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'hammer', x: p.x + p.facing * 24, y: projY, vx: p.facing * 14.5, vy: 0, damage: 28, pierce: true, boomerang: true, life: 36, color: '#90e0ef' });
-      } else if (p.hero === 'spiderman') {
-        // 트윈 웹 슈터 2발
-        [0, 12].forEach((leadX, idx) => {
-          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'web', x: p.x + p.facing * (20 + leadX), y: projY + (idx === 0 ? -3 : 3), vx: p.facing * 15, vy: 0, damage: 11, slow: 60, life: 36, color: '#f8f9fa' });
-        });
-      } else if (p.hero === 'cyclops') {
-        // 고속 루비 옵틱 블라스트
-        arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'optic', x: p.x + p.facing * 22, y: p.z + p.airY - 56, vx: p.facing * 19, vy: 0, damage: 25, life: 35, color: '#ff2a2a' });
-      } else if (p.hero === 'loki') {
-        // 멀티버스 에메랄드 쌍단검 (위아래 부채꼴 2발)
-        [-1.2, 1.2].forEach((vzOff) => {
-          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'magic_dagger', x: p.x + p.facing * 22, y: projY, vx: p.facing * 15, vy: 0, vz: vzOff, damage: 14, life: 36, color: '#4ade80' });
-        });
-      } else if (p.hero === 'mystique') {
-        // 듀얼 피스톨 고속 2연사
-        [0, 14].forEach((leadX) => {
-          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'bullet', x: p.x + p.facing * (22 + leadX), y: projY, vx: p.facing * 18, vy: 0, damage: 11, life: 34, color: '#fbbf24' });
-        });
-      } else if (p.hero === 'invisible') {
-        // 관통 포스 스피어
-        arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'force_bolt', x: p.x + p.facing * 22, y: projY, vx: p.facing * 14, vy: 0, damage: 22, pierce: true, life: 36, color: '#7dd3fc' });
+
+        for (const mt of meleeTargets) {
+          damageFighter(arena, mt, dmg, p, { knockback: kb, launchY, heavy: isFinisher, dir: p.facing });
+        }
+      } else {
+        // 원거리 시 영웅별 고유 무기 발사
+        p.attackCd = stats.attackCooldown;
+        p.attackAnim = 10;
+        if (p.hero === 'ironman') {
+          [-6, 6].forEach((offsetY) => {
+            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'repulsor', x: p.x + p.facing * 24, y: projY + offsetY, vx: p.facing * 16, vy: 0, damage: 13, knockback: 5, life: 42, color: '#00f5d4' });
+          });
+        } else if (p.hero === 'captain') {
+          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'shield', x: p.x + p.facing * 20, y: projY, vx: p.facing * 14, vy: 0, damage: 25, knockback: 11, heavy: true, pierce: true, boomerang: true, life: 36, color: '#e63946' });
+        } else if (p.hero === 'thor') {
+          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'hammer', x: p.x + p.facing * 24, y: projY, vx: p.facing * 14.5, vy: 0, damage: 28, knockback: 13, heavy: true, pierce: true, boomerang: true, life: 36, color: '#90e0ef' });
+        } else if (p.hero === 'spiderman') {
+          [0, 12].forEach((leadX, idx) => {
+            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'web', x: p.x + p.facing * (20 + leadX), y: projY + (idx === 0 ? -3 : 3), vx: p.facing * 15, vy: 0, damage: 11, knockback: 3.5, slow: 60, life: 36, color: '#f8f9fa' });
+          });
+        } else if (p.hero === 'cyclops') {
+          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'optic', x: p.x + p.facing * 22, y: p.z + p.airY - 56, vx: p.facing * 19, vy: 0, damage: 25, knockback: 11, heavy: true, life: 35, color: '#ff2a2a' });
+        } else if (p.hero === 'loki') {
+          [-1.2, 1.2].forEach((vzOff) => {
+            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'magic_dagger', x: p.x + p.facing * 22, y: projY, vx: p.facing * 15, vy: 0, vz: vzOff, damage: 14, knockback: 5, life: 36, color: '#4ade80' });
+          });
+        } else if (p.hero === 'mystique') {
+          [0, 14].forEach((leadX) => {
+            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'bullet', x: p.x + p.facing * (22 + leadX), y: projY, vx: p.facing * 18, vy: 0, damage: 11, knockback: 4, life: 34, color: '#fbbf24' });
+          });
+        } else if (p.hero === 'invisible') {
+          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'force_bolt', x: p.x + p.facing * 22, y: projY, vx: p.facing * 14, vy: 0, damage: 22, knockback: 9, pierce: true, life: 36, color: '#7dd3fc' });
+        }
       }
     }
 
@@ -483,14 +553,18 @@ function updateArena(arena) {
         });
         for (const opp of opponents) {
           const dx = (opp.x - p.x) * p.facing;
-          if (dx > -20 && dx < 550 && Math.abs(opp.z - p.z) < 55) damageFighter(arena, opp, 42, p);
+          if (dx > -20 && dx < 550 && Math.abs(opp.z - p.z) < 55) {
+            damageFighter(arena, opp, 42, p, { knockback: 14, launchY: -5, heavy: true, dir: p.facing });
+          }
         }
       } else if (p.hero === 'captain') {
         // 방패 강타 충격파 & 아군 전체 비브라늄 방어막
         arena.effects.push({ type: 'shockwave', x: p.x, y: p.z + p.airY - 25, color: '#4ea8de' });
         for (const ally of allies) ally.shieldTimer = 85;
         for (const opp of opponents) {
-          if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.5) < 210) damageFighter(arena, opp, 40, p);
+          if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.5) < 210) {
+            damageFighter(arena, opp, 40, p, { knockback: 15, launchY: -7, heavy: true });
+          }
         }
       } else if (p.hero === 'thor') {
         // 토르 필살기: 주변 적들의 머리 위로 천둥 벼락 연쇄 낙하!
@@ -499,7 +573,7 @@ function updateArena(arena) {
           if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.3) < 360) {
             arena.effects.push({ type: 'thunder', x: opp.x, y: opp.z + opp.airY });
             opp.slowTimer = 90;
-            damageFighter(arena, opp, 50, p);
+            damageFighter(arena, opp, 50, p, { knockback: 12, launchY: -8, heavy: true });
             struck++;
           }
         }
@@ -512,7 +586,7 @@ function updateArena(arena) {
         for (const opp of opponents) {
           if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.5) < 230) {
             opp.slowTimer = 140;
-            damageFighter(arena, opp, 42, p);
+            damageFighter(arena, opp, 42, p, { knockback: 10, launchY: -5, heavy: true });
           }
         }
       } else if (p.hero === 'cyclops') {
@@ -520,7 +594,9 @@ function updateArena(arena) {
         arena.effects.push({ type: 'opticbeam', x: p.x, y: p.z + p.airY - 56, facing: p.facing });
         for (const opp of opponents) {
           const dx = (opp.x - p.x) * p.facing;
-          if (dx > -20 && dx < 620 && Math.abs(opp.z - p.z) < 60) damageFighter(arena, opp, 50, p);
+          if (dx > -20 && dx < 620 && Math.abs(opp.z - p.z) < 60) {
+            damageFighter(arena, opp, 50, p, { knockback: 18, launchY: -6, heavy: true, dir: p.facing });
+          }
         }
       } else if (p.hero === 'loki') {
         // 시간선 붕괴 폭풍
@@ -528,7 +604,7 @@ function updateArena(arena) {
         for (const opp of opponents) {
           if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.5) < 250) {
             opp.slowTimer = 140;
-            damageFighter(arena, opp, 44, p);
+            damageFighter(arena, opp, 44, p, { knockback: 12, launchY: -6, heavy: true });
           }
         }
       } else if (p.hero === 'mystique') {
@@ -542,7 +618,9 @@ function updateArena(arena) {
         for (const opp of opponents) {
           const minX = Math.min(startX, p.x) - 40;
           const maxX = Math.max(startX, p.x) + 40;
-          if (opp.x >= minX && opp.x <= maxX && Math.abs(opp.z - p.z) < 55) damageFighter(arena, opp, 48, p);
+          if (opp.x >= minX && opp.x <= maxX && Math.abs(opp.z - p.z) < 55) {
+            damageFighter(arena, opp, 48, p, { knockback: 13, launchY: -7, heavy: true, dir: p.facing });
+          }
         }
       } else if (p.hero === 'invisible') {
         // 완전 투명 은신 + 포스 필드 돔
@@ -550,7 +628,9 @@ function updateArena(arena) {
         p.invulnTimer = 95;
         for (const ally of allies) ally.shieldTimer = 85;
         for (const opp of opponents) {
-          if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.5) < 230) damageFighter(arena, opp, 42, p);
+          if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.5) < 230) {
+            damageFighter(arena, opp, 42, p, { knockback: 16, launchY: -6, heavy: true });
+          }
         }
       }
     }
@@ -573,7 +653,11 @@ function updateArena(arena) {
     for (const target of activeFighters) {
       if (target.team === proj.team || target.respawnTimer > 0) continue;
       if (Math.abs(proj.x - target.x) < 28 && Math.abs(proj.z - target.z) < 38 && Math.abs(target.airY) < 60) {
-        damageFighter(arena, target, proj.damage, attacker);
+        damageFighter(arena, target, proj.damage, attacker, {
+          knockback: proj.knockback || 5.5,
+          heavy: Boolean(proj.heavy),
+          dir: proj.vx >= 0 ? 1 : -1
+        });
         if (proj.slow) target.slowTimer = Math.max(target.slowTimer, proj.slow);
         if (!proj.pierce) {
           remove = true;
@@ -608,6 +692,8 @@ function updateArena(arena) {
       attackAnim: p.attackAnim,
       skillAnim: p.skillAnim,
       slideTimer: p.slideTimer,
+      hitFlashTimer: p.hitFlashTimer,
+      meleeStep: p.meleeStep,
       skillCd: p.skillCd,
       shieldTimer: p.shieldTimer,
       invulnTimer: p.invulnTimer,
