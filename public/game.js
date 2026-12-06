@@ -33,6 +33,7 @@ const resultOverlay = document.getElementById('result-overlay');
 const resultDesc = document.getElementById('result-desc');
 const resultScores = document.getElementById('result-scores');
 const btnRestart = document.getElementById('btn-restart');
+const btnGoHome = document.getElementById('btn-go-home');
 const toastEl = document.getElementById('toast');
 
 const canvas = document.getElementById('game-canvas');
@@ -191,6 +192,10 @@ btnConfirmHero.addEventListener('click', () => {
 btnRestart.addEventListener('click', () => {
   socket.emit('restart_brawl');
 });
+
+if (btnGoHome) {
+  btnGoHome.addEventListener('click', confirmExitBrawl);
+}
 
 socket.on('brawl_restarted', () => {
   resultOverlay.classList.add('hidden');
