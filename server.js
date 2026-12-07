@@ -2,6 +2,7 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const fs = require('fs');
 
 const app = express();
 const server = http.createServer(app);
@@ -37,9 +38,20 @@ const HERO_STATS = {
   // 3. 마법사 (Mage): 원거리 광역 마법 폭딜 + 적 방어막 파쇄 & 시공간 끌어당김
   cyclops: { name: '사이클롭스', role: 'mage', roleName: '마법사', maxHp: 115, speed: 7.9, jumpPower: 14.8, attackCooldown: 13, skillCooldown: 175, meleeMult: 0.85, accent: '#ef4444' },
   loki: { name: '로키', role: 'mage', roleName: '마법사', maxHp: 115, speed: 8.1, jumpPower: 15.0, attackCooldown: 13, skillCooldown: 175, meleeMult: 0.85, accent: '#facc15' },
-  // 4. 힐러 (Healer): 아군 전원 대량 치유(+HP) · 디버프 정화 · 버프 지원
-  invisible: { name: '인비저블 우먼', role: 'healer', roleName: '힐러', maxHp: 140, speed: 8.3, jumpPower: 15.2, attackCooldown: 13, skillCooldown: 165, meleeMult: 0.75, accent: '#bae6fd' },
-  spiderman: { name: '스파이더맨', role: 'healer', roleName: '힐러', maxHp: 135, speed: 9.4, jumpPower: 16.4, attackCooldown: 12, skillCooldown: 160, meleeMult: 0.8, accent: '#ef233c' }
+  // 4. 힐러 (Healer): 아군 전원 적정 치유(+HP) · 디버프 정화 · 버프 지원 (치유 밸런스 하향 조정)
+  invisible: { name: '인비저블 우먼', icon: '4️⃣', role: 'healer', roleName: '힐러', maxHp: 140, speed: 8.3, jumpPower: 15.2, attackCooldown: 13, skillCooldown: 195, meleeMult: 0.75, accent: '#bae6fd' },
+  spiderman: { name: '스파이더맨', icon: '🕸️', role: 'healer', roleName: '힐러', maxHp: 135, speed: 9.4, jumpPower: 16.4, attackCooldown: 12, skillCooldown: 190, meleeMult: 0.8, accent: '#ef233c' }
+};
+
+const HERO_ICONS = {
+  ironman: '🦾',
+  mystique: '🎭',
+  captain: '🔵',
+  thor: '⚡',
+  cyclops: '🕶️',
+  loki: '🦌',
+  invisible: '4️⃣',
+  spiderman: '🕸️'
 };
 
 const HERO_KEYS = Object.keys(HERO_STATS);
@@ -47,6 +59,152 @@ const BLUE_BOT_NAMES = ['블루봇-1', '블루봇-2', '블루봇-3', '블루봇-
 const RED_BOT_NAMES = ['둠봇-1', '둠봇-2', '둠봇-3', '둠봇-4'];
 
 const arenas = new Map();
+
+// =========================================================
+// 캐릭터별 사용률(Pick Rate) · 승리율(Win Rate) 통계 집계 스토어
+// =========================================================
+const STATS_DIR = path.join(__dirname, 'data');
+const STATS_FILE = path.join(STATS_DIR, 'hero_stats.json');
+
+function createEmptyHeroStat() {
+  return {
+    picks: 0,
+    botPicks: 0,
+    humanMatches: 0,
+    humanWins: 0,
+    humanDraws: 0,
+    humanKills: 0,
+    humanDeaths: 0,
+    allMatches: 0,
+    allWins: 0,
+    allDraws: 0,
+    allKills: 0,
+    allDeaths: 0
+  };
+}
+
+const statsStore = {
+  startedAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  totalCompletedRounds: 0,
+  heroes: Object.fromEntries(HERO_KEYS.map((k) => [k, createEmptyHeroStat()]))
+};
+
+try {
+  if (fs.existsSync(STATS_FILE)) {
+    const raw = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'));
+    if (typeof raw.totalCompletedRounds === 'number') {
+      statsStore.totalCompletedRounds = raw.totalCompletedRounds;
+    }
+    if (raw.startedAt) statsStore.startedAt = raw.startedAt;
+    if (raw.heroes && typeof raw.heroes === 'object') {
+      for (const k of HERO_KEYS) {
+        if (raw.heroes[k]) {
+          Object.assign(statsStore.heroes[k], raw.heroes[k]);
+        }
+      }
+    }
+  }
+} catch (err) {
+  console.warn('Stats load skipped:', err.message);
+}
+
+let saveStatsTimer = null;
+function scheduleSaveStats() {
+  statsStore.updatedAt = new Date().toISOString();
+  if (saveStatsTimer) return;
+  saveStatsTimer = setTimeout(() => {
+    saveStatsTimer = null;
+    fs.promises
+      .mkdir(STATS_DIR, { recursive: true })
+      .then(() => fs.promises.writeFile(STATS_FILE, JSON.stringify(statsStore, null, 2), 'utf8'))
+      .catch(() => {});
+  }, 800);
+}
+
+app.get(['/stats', '/stats/'], (_req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'stats.html'));
+});
+
+app.get('/api/stats', (_req, res) => {
+  let activeHumans = 0;
+  const activeByHero = Object.fromEntries(HERO_KEYS.map((k) => [k, 0]));
+  for (const arena of arenas.values()) {
+    for (const f of arena.fighters.values()) {
+      if (!f.isBot && f.heroConfirmed && activeByHero[f.hero] !== undefined) {
+        activeHumans += 1;
+        activeByHero[f.hero] += 1;
+      }
+    }
+  }
+
+  let totalHumanPicks = 0;
+  let totalAllPicks = 0;
+  let totalHumanKills = 0;
+  let totalAllKills = 0;
+
+  for (const k of HERO_KEYS) {
+    const h = statsStore.heroes[k];
+    totalHumanPicks += h.picks;
+    totalAllPicks += h.picks + h.botPicks;
+    totalHumanKills += h.humanKills;
+    totalAllKills += h.allKills;
+  }
+
+  const heroes = HERO_KEYS.map((k) => {
+    const s = HERO_STATS[k];
+    const h = statsStore.heroes[k];
+    const humanLosses = Math.max(0, h.humanMatches - h.humanWins - h.humanDraws);
+    const allLosses = Math.max(0, h.allMatches - h.allWins - h.allDraws);
+    const combinedPicks = h.picks + h.botPicks;
+
+    return {
+      key: k,
+      name: s.name,
+      icon: HERO_ICONS[k] || '⚔️',
+      role: s.role,
+      roleName: s.roleName,
+      maxHp: s.maxHp,
+      accent: s.accent,
+      activeNow: activeByHero[k] || 0,
+      // 실제 유저 기준
+      picks: h.picks,
+      pickRate: totalHumanPicks > 0 ? Number(((h.picks / totalHumanPicks) * 100).toFixed(1)) : 0,
+      matches: h.humanMatches,
+      wins: h.humanWins,
+      losses: humanLosses,
+      draws: h.humanDraws,
+      winRate: h.humanMatches > 0 ? Number(((h.humanWins / h.humanMatches) * 100).toFixed(1)) : 0,
+      kills: h.humanKills,
+      deaths: h.humanDeaths,
+      kd: h.humanDeaths > 0 ? Number((h.humanKills / h.humanDeaths).toFixed(2)) : h.humanKills,
+      // 봇 포함 전체 기준
+      allPicks: combinedPicks,
+      allPickRate: totalAllPicks > 0 ? Number(((combinedPicks / totalAllPicks) * 100).toFixed(1)) : 0,
+      allMatches: h.allMatches,
+      allWins: h.allWins,
+      allLosses,
+      allDraws: h.allDraws,
+      allWinRate: h.allMatches > 0 ? Number(((h.allWins / h.allMatches) * 100).toFixed(1)) : 0,
+      allKills: h.allKills,
+      allDeaths: h.allDeaths,
+      allKd: h.allDeaths > 0 ? Number((h.allKills / h.allDeaths).toFixed(2)) : h.allKills
+    };
+  });
+
+  res.json({
+    startedAt: statsStore.startedAt,
+    updatedAt: statsStore.updatedAt,
+    totalCompletedRounds: statsStore.totalCompletedRounds,
+    totalHumanPicks,
+    totalAllPicks,
+    totalHumanKills,
+    totalAllKills,
+    activeArenas: arenas.size,
+    activeHumans,
+    heroes
+  });
+});
 
 function isValidFourDigits(val) {
   return typeof val === 'string' && /^\d{4}$/.test(val);
@@ -189,6 +347,10 @@ function syncTeamBots(arena, team, targetSize) {
       const hero = HERO_KEYS[Math.floor(Math.random() * HERO_KEYS.length)];
       const bot = createFighter(botId, names[i % names.length], hero, team, true);
       arena.fighters.set(botId, bot);
+      if (statsStore.heroes[hero]) {
+        statsStore.heroes[hero].botPicks += 1;
+        scheduleSaveStats();
+      }
     }
   } else if (bots.length > neededBots) {
     const removeCount = bots.length - neededBots;
@@ -268,8 +430,8 @@ function healFighter(arena, target, amount, healer) {
   target.hp = Math.min(target.maxHp, target.hp + amount);
   target.slowTimer = 0; // 둔화 디버프 정화
   const actual = target.hp - before;
-  if (healer) {
-    healer.score += Math.max(8, actual);
+  if (healer && actual > 0) {
+    healer.score += actual;
   }
   arena.effects.push({
     type: 'heal_impact',
@@ -336,9 +498,17 @@ function damageFighter(arena, target, amount, attacker, opts = {}) {
     target.pendingSkill = null;
     target.deaths += 1;
     target.respawnTimer = 3 * TICK_RATE;
+    if (target.hero && statsStore.heroes[target.hero]) {
+      statsStore.heroes[target.hero].allDeaths += 1;
+      if (!target.isBot) statsStore.heroes[target.hero].humanDeaths += 1;
+    }
     if (attacker) {
       attacker.kills += 1;
       attacker.score += 100;
+      if (attacker.hero && statsStore.heroes[attacker.hero]) {
+        statsStore.heroes[attacker.hero].allKills += 1;
+        if (!attacker.isBot) statsStore.heroes[attacker.hero].humanKills += 1;
+      }
       if (attacker.team === 'blue') arena.blueKills += 1;
       else arena.redKills += 1;
       arena.effects.push({
@@ -346,6 +516,7 @@ function damageFighter(arena, target, amount, attacker, opts = {}) {
         text: `${attacker.nickname}님이 ${target.nickname}님을 처치! (블루 ${arena.blueKills} : ${arena.redKills} 레드)`
       });
     }
+    scheduleSaveStats();
     arena.effects.push({ type: 'explosion', x: target.x, y: target.z + target.airY - 30, color: '#ff9f1c' });
   }
 }
@@ -394,6 +565,22 @@ function finishRound(arena, activeFighters, reason) {
   let winnerTeam = 'draw';
   if (arena.blueKills > arena.redKills) winnerTeam = 'blue';
   else if (arena.redKills > arena.blueKills) winnerTeam = 'red';
+
+  statsStore.totalCompletedRounds += 1;
+  for (const f of activeFighters) {
+    const h = statsStore.heroes[f.hero];
+    if (!h) continue;
+    h.allMatches += 1;
+    if (winnerTeam === 'draw') h.allDraws += 1;
+    else if (f.team === winnerTeam) h.allWins += 1;
+
+    if (!f.isBot) {
+      h.humanMatches += 1;
+      if (winnerTeam === 'draw') h.humanDraws += 1;
+      else if (f.team === winnerTeam) h.humanWins += 1;
+    }
+  }
+  scheduleSaveStats();
 
   const leaderboard = activeFighters
     .map((f) => ({
@@ -724,11 +911,11 @@ function updateArena(arena) {
           }
         }
       } else if (p.hero === 'invisible') {
-        // [4. 힐러 필살기] 생명의 포스 성역 (아군 전원 +65 대량 치유 & 정화 & 포스 보호막!)
+        // [4. 힐러 필살기] 생명의 포스 성역 (아군 전원 +38 적정 치유 & 정화 & 포스 보호막!)
         arena.effects.push({ type: 'heal_wave', x: p.x, y: skillY, color: '#4ade80' });
         for (const ally of allies) {
-          healFighter(arena, ally, 65, p);
-          ally.shieldTimer = Math.max(ally.shieldTimer, 55);
+          healFighter(arena, ally, 38, p);
+          ally.shieldTimer = Math.max(ally.shieldTimer, 42);
         }
         for (const opp of opponents) {
           if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.4) < 200) {
@@ -736,11 +923,11 @@ function updateArena(arena) {
           }
         }
       } else if (p.hero === 'spiderman') {
-        // [4. 힐러 필살기] 나노 메디-웹 지원 (아군 전원 +55 치유 & 공격력 버프 + 적 광역 속박!)
+        // [4. 힐러 필살기] 나노 메디-웹 지원 (아군 전원 +32 치유 & 공격력 버프 + 적 광역 속박!)
         arena.effects.push({ type: 'heal_wave', x: p.x, y: skillY, color: '#38bdf8' });
         for (const ally of allies) {
-          healFighter(arena, ally, 55, p);
-          ally.atkBuffTimer = Math.max(ally.atkBuffTimer, 120);
+          healFighter(arena, ally, 32, p);
+          ally.atkBuffTimer = Math.max(ally.atkBuffTimer, 95);
         }
         for (const opp of opponents) {
           if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.4) < 220) {
@@ -904,6 +1091,11 @@ io.on('connection', (socket) => {
     fighter.airY = 0;
     fighter.invulnTimer = 45;
 
+    if (statsStore.heroes[heroKey]) {
+      statsStore.heroes[heroKey].picks += 1;
+      scheduleSaveStats();
+    }
+
     if (arena.status === 'finished') {
       resetArenaRound(arena);
     } else {
@@ -918,6 +1110,12 @@ io.on('connection', (socket) => {
   socket.on('restart_brawl', () => {
     const arena = arenas.get(currentPass);
     if (!arena) return;
+    for (const f of arena.fighters.values()) {
+      if (!f.isBot && f.heroConfirmed && statsStore.heroes[f.hero]) {
+        statsStore.heroes[f.hero].picks += 1;
+      }
+    }
+    scheduleSaveStats();
     resetArenaRound(arena);
     io.to(arena.id).emit('brawl_restarted');
   });

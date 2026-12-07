@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>어벤져스: 둠스데이 - 캐릭터 통계 보드 (/stats)</title>
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    body.stats-page {
+      align-items: flex-start;
+      overflow-y: auto;
+      padding: 24px 14px 48px;
+      background-attachment: scroll;
+    }
+
+    .stats-container {
+      width: 100%;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    .stats-header-card {
+      background: rgba(21, 26, 36, 0.95);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.55);
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .stats-title-wrap h1 {
+      font-size: 26px;
+      margin-bottom: 4px;
+    }
+
+    .stats-sub {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .stats-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .live-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--doom-glow);
+      box-shadow: 0 0 8px var(--doom-glow);
+      margin-right: 5px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .kpi-card {
+      background: rgba(21, 26, 36, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 900;
+      color: var(--text);
+    }
+
+    .kpi-value.accent {
+      color: var(--doom-glow);
+    }
+
+    .kpi-meta {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .toolbar-card {
+      background: rgba(21, 26, 36, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .chip-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .filter-chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #0d121b;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .filter-chip.active {
+      background: rgba(56, 176, 0, 0.2);
+      border-color: var(--doom-glow);
+      color: #ffffff;
+    }
+
+    .sort-select {
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0d121b;
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 700;
+      outline: none;
+    }
+
+    .board-card {
+      background: rgba(21, 26, 36, 0.95);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.55);
+    }
+
+    .board-head,
+    .hero-stat-row {
+      display: grid;
+      grid-template-columns: 52px 1.35fr 1.35fr 1.35fr 0.95fr;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 20px;
+    }
+
+    .board-head {
+      background: #0f141e;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--muted);
+    }
+
+    .hero-stat-row {
+      border-bottom: 1px solid rgba(39, 48, 66, 0.65);
+      transition: background 0.15s;
+    }
+
+    .hero-stat-row:last-child {
+      border-bottom: none;
+    }
+
+    .hero-stat-row:hover {
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .rank-num {
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .rank-num.top {
+      color: var(--hero-gold);
+    }
+
+    .hero-ident {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .hero-emoji {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: #0d121b;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+      flex-shrink: 0;
+    }
+
+    .hero-name-box {
+      min-width: 0;
+    }
+
+    .hero-name-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .live-pill {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(112, 224, 0, 0.18);
+      color: var(--doom-glow);
+      border: 1px solid rgba(112, 224, 0, 0.45);
+    }
+
+    .hero-hp-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .metric-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .metric-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .metric-pct {
+      font-size: 16px;
+      font-weight: 900;
+    }
+
+    .metric-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 8px;
+      background: #0b0f17;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid #1f2937;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+
+    .bar-fill.pick {
+      background: linear-gradient(90deg, #3b82f6, #38bdf8);
+    }
+
+    .bar-fill.win-high {
+      background: linear-gradient(90deg, #38b000, #9ef01a);
+    }
+
+    .bar-fill.win-mid {
+      background: linear-gradient(90deg, #d97706, #fbbf24);
+    }
+
+    .bar-fill.win-low {
+      background: linear-gradient(90deg, #b51724, #ef4444);
+    }
+
+    .kd-box {
+      text-align: right;
+    }
+
+    .kd-val {
+      font-size: 16px;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+
+    .kd-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .stats-footer {
+      margin-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    @media (max-width: 780px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .board-head {
+        display: none;
+      }
+
+      .hero-stat-row {
+        grid-template-columns: 34px 1fr;
+        gap: 10px;
+        padding: 14px;
+      }
+
+      .hero-stat-row .metric-cell,
+      .hero-stat-row .kd-box {
+        grid-column: 2;
+      }
+
+      .kd-box {
+        text-align: left;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+    }
+  </style>
+</head>
+<body class="stats-page">
+  <div class="stats-container">
+    <div class="stats-header-card">
+      <div class="stats-title-wrap">
+        <div class="badge"><span class="live-dot"></span>실시간 영웅 밸런스 지표</div>
+        <h1>어벤져스: <span class="doom-text">둠스데이</span> 통계 보드</h1>
+        <p class="stats-sub">8종 영웅의 실시간 사용률(Pick Rate), 승리율(Win Rate), 평균 K/D 지표입니다.</p>
+      </div>
+      <div class="stats-header-actions">
+        <button id="btn-refresh" type="button" class="btn ghost small">🔄 새로고침</button>
+        <a href="/" class="btn primary small" style="text-decoration: none;">🎮 난투극 입장하기</a>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">총 캐릭터 선택 수</div>
+        <div id="kpi-picks" class="kpi-value">0</div>
+        <div id="kpi-picks-meta" class="kpi-meta">실제 유저 선택 누적</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">완료된 난투 라운드</div>
+        <div id="kpi-rounds" class="kpi-value">0</div>
+        <div class="kpi-meta">30킬 달성 또는 제한시간 종료</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">누적 처치(Kill) 수</div>
+        <div id="kpi-kills" class="kpi-value">0</div>
+        <div id="kpi-kills-meta" class="kpi-meta">전장 누적 격파 기록</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">현재 접속 플레이어</div>
+        <div id="kpi-live" class="kpi-value accent">0명</div>
+        <div id="kpi-arenas" class="kpi-meta">활성 경기장 0개</div>
+      </div>
+    </div>
+
+    <div class="toolbar-card">
+      <div class="chip-group" id="scope-tabs">
+        <button type="button" class="filter-chip active" data-scope="human">👤 유저 플레이 기준</button>
+        <button type="button" class="filter-chip" data-scope="all">🤖 봇 포함 전체</button>
+      </div>
+
+      <div class="chip-group" id="role-tabs">
+        <button type="button" class="filter-chip active" data-role="all">전체 (8)</button>
+        <button type="button" class="filter-chip" data-role="striker">공격대</button>
+        <button type="button" class="filter-chip" data-role="tank">탱커</button>
+        <button type="button" class="filter-chip" data-role="mage">마법사</button>
+        <button type="button" class="filter-chip" data-role="healer">힐러</button>
+      </div>
+
+      <select id="sort-select" class="sort-select" aria-label="정렬 기준">
+        <option value="pickRate">사용률 높은순</option>
+        <option value="winRate">승리율 높은순</option>
+        <option value="kd">K/D 높은순</option>
+      </select>
+    </div>
+
+    <div class="board-card">
+      <div class="board-head">
+        <span style="text-align: center;">순위</span>
+        <span>캐릭터 / 역할군</span>
+        <span>사용률 (Pick Rate)</span>
+        <span>승리율 (Win Rate)</span>
+        <span style="text-align: right;">전투 K/D</span>
+      </div>
+      <div id="stats-rows"></div>
+    </div>
+
+    <div class="stats-footer">
+      <span id="updated-label">최근 갱신: 불러오는 중...</span>
+      <span>5초마다 자동으로 최신 전적을 반영합니다.</span>
+    </div>
+  </div>
+
+  <script>
+    let rawStats = null;
+    let currentScope = 'human';
+    let currentRole = 'all';
+    let currentSort = 'pickRate';
+
+    const rowsEl = document.getElementById('stats-rows');
+    const kpiPicks = document.getElementById('kpi-picks');
+    const kpiPicksMeta = document.getElementById('kpi-picks-meta');
+    const kpiRounds = document.getElementById('kpi-rounds');
+    const kpiKills = document.getElementById('kpi-kills');
+    const kpiLive = document.getElementById('kpi-live');
+    const kpiArenas = document.getElementById('kpi-arenas');
+    const updatedLabel = document.getElementById('updated-label');
+
+    function renderBoard() {
+      if (!rawStats) return;
+
+      const isAll = currentScope === 'all';
+      kpiPicks.textContent = (isAll ? rawStats.totalAllPicks : rawStats.totalHumanPicks).toLocaleString();
+      kpiPicksMeta.textContent = isAll ? '유저 + 봇 참전 누적' : '실제 유저 선택 누적';
+      kpiRounds.textContent = (rawStats.totalCompletedRounds || 0).toLocaleString();
+      kpiKills.textContent = (isAll ? rawStats.totalAllKills : rawStats.totalHumanKills).toLocaleString();
+      kpiLive.textContent = `${rawStats.activeHumans || 0}명`;
+      kpiArenas.textContent = `활성 경기장 ${rawStats.activeArenas || 0}개`;
+
+      const mapped = rawStats.heroes
+        .filter((h) => currentRole === 'all' || h.role === currentRole)
+        .map((h) => ({
+          ...h,
+          dispPicks: isAll ? h.allPicks : h.picks,
+          dispPickRate: isAll ? h.allPickRate : h.pickRate,
+          dispMatches: isAll ? h.allMatches : h.matches,
+          dispWins: isAll ? h.allWins : h.wins,
+          dispLosses: isAll ? h.allLosses : h.losses,
+          dispWinRate: isAll ? h.allWinRate : h.winRate,
+          dispKills: isAll ? h.allKills : h.kills,
+          dispDeaths: isAll ? h.allDeaths : h.deaths,
+          dispKd: isAll ? h.allKd : h.kd
+        }))
+        .sort((a, b) => {
+          if (currentSort === 'winRate') {
+            return b.dispWinRate - a.dispWinRate || b.dispMatches - a.dispMatches || b.dispPickRate - a.dispPickRate;
+          }
+          if (currentSort === 'kd') {
+            return b.dispKd - a.dispKd || b.dispKills - a.dispKills;
+          }
+          return b.dispPickRate - a.dispPickRate || b.dispPicks - a.dispPicks || b.dispWinRate - a.dispWinRate;
+        });
+
+      rowsEl.innerHTML = '';
+      mapped.forEach((h, idx) => {
+        const winClass = h.dispMatches === 0 ? 'win-mid' : h.dispWinRate >= 52 ? 'win-high' : h.dispWinRate >= 45 ? 'win-mid' : 'win-low';
+        const winText = h.dispMatches > 0 ? `${h.dispWinRate.toFixed(1)}%` : '0.0%';
+        const recordSub = h.dispMatches > 0 ? `${h.dispWins}승 ${h.dispLosses}패 (${h.dispMatches}전)` : '완주 전적 대기 (0전)';
+
+        const row = document.createElement('div');
+        row.className = 'hero-stat-row';
+        row.innerHTML = `
+          <div class="rank-num ${idx < 3 ? 'top' : ''}">${idx + 1}</div>
+          <div class="hero-ident">
+            <div class="hero-emoji">${h.icon}</div>
+            <div class="hero-name-box">
+              <div class="hero-name-line">
+                <span>${h.name}</span>
+                <span class="role-tag ${h.role}">${h.roleName}</span>
+                ${h.activeNow > 0 ? `<span class="live-pill">LIVE ${h.activeNow}</span>` : ''}
+              </div>
+              <div class="hero-hp-sub">기본 체력 ${h.maxHp}</div>
+            </div>
+          </div>
+
+          <div class="metric-cell">
+            <div class="metric-top">
+              <span class="metric-pct" style="color:#60a5fa">${h.dispPickRate.toFixed(1)}%</span>
+              <span class="metric-sub">${h.dispPicks}회 선택</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill pick" style="width: ${Math.min(100, h.dispPickRate)}%"></div>
+            </div>
+          </div>
+
+          <div class="metric-cell">
+            <div class="metric-top">
+              <span class="metric-pct" style="color:${h.dispWinRate >= 52 ? '#9ef01a' : '#e6edf3'}">${winText}</span>
+              <span class="metric-sub">${recordSub}</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill ${winClass}" style="width: ${Math.min(100, h.dispWinRate)}%"></div>
+            </div>
+          </div>
+
+          <div class="kd-box">
+            <div class="kd-val">K/D ${Number(h.dispKd).toFixed(2)}</div>
+            <div class="kd-sub">${h.dispKills}킬 / ${h.dispDeaths}데스</div>
+          </div>
+        `;
+        rowsEl.appendChild(row);
+      });
+
+      const dt = new Date(rawStats.updatedAt || Date.now());
+      updatedLabel.textContent = `최근 갱신: ${dt.toLocaleTimeString('ko-KR')}`;
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch('/api/stats', { cache: 'no-store' });
+        if (!res.ok) return;
+        rawStats = await res.json();
+        renderBoard();
+      } catch (_) {}
+    }
+
+    document.querySelectorAll('#scope-tabs .filter-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#scope-tabs .filter-chip').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentScope = btn.dataset.scope;
+        renderBoard();
+      });
+    });
+
+    document.querySelectorAll('#role-tabs .filter-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#role-tabs .filter-chip').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentRole = btn.dataset.role;
+        renderBoard();
+      });
+    });
+
+    document.getElementById('sort-select').addEventListener('change', (e) => {
+      currentSort = e.target.value;
+      renderBoard();
+    });
+
+    document.getElementById('btn-refresh').addEventListener('click', loadStats);
+
+    loadStats();
+    setInterval(loadStats, 5000);
+  </script>
+</body>
+</html>
