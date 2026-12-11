@@ -359,6 +359,72 @@
       limbSub: '#f8fafc',
       boot: '#075985',
       glow: '#7dd3fc'
+    },
+    shangchi: {
+      palette: {
+        R: '#b91c1c', D: '#7f1d1d', K: '#111827', G: '#f59e0b', Y: '#fde047', F: '#f3c6a5', C: '#38bdf8'
+      },
+      head: [
+        '...KKKKKKKK...',
+        '..KKKKKKKKKK..',
+        '..KKKKKKKKKKK.',
+        '..KKKKFFFFFF..',
+        '..KKKFFKFFKFF.',
+        '..KKKFFFFFFFF.',
+        '...KKFFFFFFFF.',
+        '...KFFFFFFFF..',
+        '....FFFFFFFF..',
+        '.....FFFFFF...',
+        '......FFFF....'
+      ],
+      torso: [
+        '.KKKRRRRRRRKKK.',
+        'KKRRRGGGGGRRRKK',
+        'KRRRRRGYGRRRRRK',
+        'KRRDDRRRRRDDRRK',
+        '.KRRDRGGGGDRRK.',
+        '.KKRRRRRRRRRKK.',
+        '..KKRRRRRRRKK..',
+        '..GGGGCCCGGGGG.',
+        '..KKKKKKKKKKKK.'
+      ],
+      limbMain: '#1f2937',
+      limbSub: '#f59e0b',
+      boot: '#111827',
+      glow: '#f59e0b'
+    },
+    hulk: {
+      palette: {
+        G: '#22c55e', L: '#4ade80', D: '#15803d', K: '#111827', P: '#7e22ce', V: '#581c87', W: '#f8fafc'
+      },
+      head: [
+        '..KKKKKKKKKK..',
+        '.KKKKKKKKKKKK.',
+        '.KKKGGGGGGGGK.',
+        '.KKKDDDDDDDDD.',
+        '.KKGGGKWGGKWG.',
+        '.KKGGGGGGGGGG.',
+        '..GGGGGGGGGGG.',
+        '..GGGKKKKKGGG.',
+        '..GGGWWWWGGGG.',
+        '...GGGGGGGGG..',
+        '....GGGGGGG...'
+      ],
+      torso: [
+        'LLGGGGGGGGGGGLL',
+        'LGGGDDDDDDDGGGL',
+        'GGGGGGDDDGGGGGG',
+        'GGGGDDDDDDDGGGG',
+        '.GGGDDGGGDDGGG.',
+        '.GGGGDDDDDGGGG.',
+        '..GGGGGGGGGGG..',
+        '..PPPPPPPPPPPP.',
+        '..VVVVPPPPVVVV.'
+      ],
+      limbMain: '#22c55e',
+      limbSub: '#7e22ce',
+      boot: '#16a34a',
+      glow: '#4ade80'
     }
   };
 
@@ -411,6 +477,14 @@
         const wx = sx - f * (10 + i * 4.5);
         const wy = sy - 48 - bob - i * 2.5 + lift * (i * 0.2);
         drawCube(ctx, wx - 3, wy, 7, 10 - i, 2.2, i % 2 === 0 ? '#64748b' : '#cbd5e1', f);
+      }
+    } else if (hero === 'shangchi') {
+      // 샹치 등 뒤로 부유하며 회전하는 황금/청룡 텐 링즈 5개 궤도 고리
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 1.35 - 2.3 + Math.sin(animFrame * 0.08 + i) * 0.16;
+        const rx = sx - f * 4 + Math.cos(ang) * 28;
+        const ry = sy - 46 - bob + Math.sin(ang) * 22;
+        drawCube(ctx, rx - 3.5, ry - 3.5, 7, 7, 2.5, i % 2 === 0 ? '#f59e0b' : '#38bdf8', f);
       }
     }
   }
@@ -465,9 +539,11 @@
     }
 
     const depthScale = 0.88 + ((groundZ - zMin) / Math.max(1, zMax - zMin)) * 0.22;
+    const bulkX = p.hero === 'hulk' ? 1.15 : 1;
+    const bulkY = p.hero === 'hulk' ? 1.09 : 1;
     ctx.save();
     ctx.translate(sx, sy);
-    ctx.scale(depthScale, depthScale);
+    ctx.scale(depthScale * bulkX, depthScale * bulkY);
     ctx.translate(-sx, -sy);
 
     if (p.slideTimer > 0) {
@@ -576,6 +652,13 @@
       drawCube(ctx, handFX + f * 4 - 3, handFY - 3, 6, 6, 2, '#1d4ed8', f);
     } else if (p.hero === 'loki') {
       drawCube(ctx, handFX + f * 4 - 3, handFY - 3, 6, 6, 2, '#4ade80', f);
+    } else if (p.hero === 'shangchi') {
+      // 전완부에 감긴 황금/청색 텐 링즈 팔찌
+      drawCube(ctx, elbowFX - 3, elbowFY - 3, 6, 6, 2.2, '#38bdf8', f);
+      drawCube(ctx, handFX + f * 3 - 4, handFY - 4, 8, 8, 2.5, '#f59e0b', f);
+    } else if (p.hero === 'hulk') {
+      // 헐크의 거대한 감마 핵주먹
+      drawCube(ctx, handFX + f * 3 - 6, handFY - 6, 12, 12, 4, isHitFlash ? '#ffffff' : '#16a34a', f);
     } else if (isAttacking) {
       drawCube(ctx, handFX + f * 6 - 4, handFY - 4, 8, 8, 2.5, spec.glow, f);
     }
@@ -850,6 +933,24 @@
       ctx.beginPath();
       ctx.arc(sx, sy, r * 0.65, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (ef.hero === 'shangchi') {
+      // 황금 & 청룡 텐 링즈 이중 회전 파동 링
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2 + alpha * 2.5;
+        drawCube(ctx, sx + Math.cos(ang) * r - 3.5, sy + Math.sin(ang) * r - 3.5, 7, 7, 2.5, i % 2 === 0 ? '#f59e0b' : '#38bdf8', 1);
+      }
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r * 0.6, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (ef.hero === 'hulk') {
+      // 감마 대지 분쇄 암석·에너지 파편 폭발
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        drawCube(ctx, sx + Math.cos(ang) * (r * 1.15) - 5, sy + Math.sin(ang) * (r * 1.15) - 5, 10, 10, 3.5, i % 2 === 0 ? '#4ade80' : '#16a34a', 1);
+      }
+      drawCube(ctx, sx - 7, sy - 7, 14, 14, 4, '#bbf7d0', 1);
     } else if (ef.hero === 'invisible') {
       // 하늘색 크리스탈 다이아몬드 포스 파열
       ctx.strokeStyle = '#7dd3fc';
@@ -902,7 +1003,9 @@
       ironman: '#00f5d4',
       loki: '#4ade80',
       thor: '#90e0ef',
-      mystique: '#fbbf24'
+      mystique: '#fbbf24',
+      shangchi: '#f59e0b',
+      hulk: '#4ade80'
     };
     const col = colMap[ef.hero] || '#ff2a2a';
     const progress = 1 - alpha; // 0 -> 1 수축 차징
@@ -928,10 +1031,15 @@
     ctx.fillRect(sx + f * 14 - 3, sy - 22, 6, 44);
 
     // 2) 원거리 직선/돌진 필살기 조준 경고 궤적 (상대방이 눈치채고 L키로 회피할 수 있도록 표시)
-    if (ef.hero === 'cyclops' || ef.hero === 'ironman' || ef.hero === 'mystique') {
-      const range = ef.hero === 'cyclops' ? 680 : ef.hero === 'ironman' ? 560 : 285;
+    if (ef.hero === 'cyclops' || ef.hero === 'ironman' || ef.hero === 'mystique' || ef.hero === 'shangchi') {
+      const range = ef.hero === 'cyclops' ? 680 : ef.hero === 'ironman' ? 560 : ef.hero === 'shangchi' ? 500 : 285;
       const startX = f > 0 ? sx + 16 : sx - 16 - range;
-      ctx.fillStyle = ef.hero === 'cyclops' ? 'rgba(255, 42, 42, 0.28)' : ef.hero === 'ironman' ? 'rgba(0, 245, 212, 0.25)' : 'rgba(251, 191, 36, 0.25)';
+      ctx.fillStyle =
+        ef.hero === 'cyclops'
+          ? 'rgba(255, 42, 42, 0.28)'
+          : ef.hero === 'ironman'
+            ? 'rgba(0, 245, 212, 0.25)'
+            : 'rgba(245, 158, 11, 0.26)';
       ctx.fillRect(startX, sy - 14, range, 28);
 
       ctx.strokeStyle = col;
@@ -947,9 +1055,9 @@
         drawCube(ctx, sx + f * d - 4, sy - 4, 8, 8, 2.5, col, f);
       }
     } else {
-      // 토르(225px) · 로키(전방 145px 투사 250px 반경) 광역 필살기 바닥 위험 반경 표시
-      const warnRad = ef.hero === 'loki' ? 250 : 225;
-      const centerX = ef.hero === 'loki' ? sx + f * 145 : sx;
+      // 토르(225px) · 로키(전방 145px 투사 250px) · 헐크(전방 105px 도약 스매시 245px) 바닥 위험 반경 표시
+      const warnRad = ef.hero === 'loki' ? 250 : ef.hero === 'hulk' ? 245 : 225;
+      const centerX = ef.hero === 'loki' ? sx + f * 145 : ef.hero === 'hulk' ? sx + f * 105 : sx;
       ctx.strokeStyle = col;
       ctx.lineWidth = 2.5;
       ctx.setLineDash([10, 8]);

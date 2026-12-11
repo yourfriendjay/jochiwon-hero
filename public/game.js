@@ -50,6 +50,8 @@ const HERO_NAMES_KO = {
   ironman: '아이언맨',
   captain: '캡틴 아메리카',
   thor: '토르',
+  hulk: '헐크',
+  shangchi: '샹치',
   spiderman: '스파이더맨',
   cyclops: '사이클롭스',
   loki: '로키',
@@ -60,8 +62,10 @@ const HERO_NAMES_KO = {
 const HERO_ROLES_KO = {
   ironman: '공격대',
   mystique: '공격대',
+  shangchi: '공격대',
   captain: '탱커',
   thor: '탱커',
+  hulk: '탱커',
   cyclops: '마법사',
   loki: '마법사',
   invisible: '힐러',
@@ -652,7 +656,9 @@ socket.on('brawl_state', (state) => {
       const sparkCols = {
         thor: '#90e0ef',
         captain: '#60a5fa',
+        hulk: '#4ade80',
         ironman: '#00f5d4',
+        shangchi: '#f59e0b',
         cyclops: '#ff2a2a',
         loki: '#4ade80',
         spiderman: '#f8fafc',
@@ -726,10 +732,11 @@ socket.on('brawl_state', (state) => {
         spawnParticles(eff.x, eff.y, eff.color || '#ff9f1c', 18, 6.5);
         screenShake = Math.max(screenShake, 8);
       }
-      if (eff.type === 'unibeam' || eff.type === 'bifrost' || eff.type === 'opticbeam' || eff.type === 'thunder') {
+      if (eff.type === 'unibeam' || eff.type === 'bifrost' || eff.type === 'opticbeam' || eff.type === 'thunder' || eff.type === 'tenrings_blast') {
         playSfx(eff.type === 'thunder' ? 'thunder' : 'beam');
         screenShake = Math.max(screenShake, 12);
         if (eff.type === 'thunder') spawnParticles(eff.x, eff.y, '#90e0ef', 16, 6);
+        if (eff.type === 'tenrings_blast') spawnParticles(eff.x, eff.y, '#f59e0b', 18, 6.5);
       }
       if (eff.type === 'shockwave' || eff.type === 'webblast') {
         playSfx('shockwave');
@@ -1652,6 +1659,18 @@ function render(nowMs = performance.now()) {
         Voxel.drawCube(ctx, sx - 12, sy - 5, 4, 10, 2, '#eab308', 1);
       } else if (rpr.kind === 'force_bolt') {
         Voxel.drawCube(ctx, sx - 7, sy - 7, 14, 14, 4, '#7dd3fc', 1);
+      } else if (rpr.kind === 'ten_ring') {
+        // 회전하는 텐 링즈 비전 고리 투사체
+        for (let a = 0; a < 6; a++) {
+          const ang = (a / 6) * Math.PI * 2 + animFrame * 0.45;
+          Voxel.drawCube(ctx, sx + Math.cos(ang) * 9 - 3, sy + Math.sin(ang) * 9 - 3, 6, 6, 2.5, rpr.color, 1);
+        }
+      } else if (rpr.kind === 'gamma_wave') {
+        // 헐크 선더클랩 초승달형 감마 충격파
+        const dir = (rpr.vx || 1) >= 0 ? 1 : -1;
+        for (let s = -2; s <= 2; s++) {
+          Voxel.drawCube(ctx, sx - Math.abs(s) * dir * 4 - 5, sy + s * 7 - 5, 10, 10, 3.5, s === 0 ? '#bbf7d0' : '#4ade80', dir);
+        }
       } else {
         Voxel.drawCube(ctx, sx - 10, sy - 3, 20, 6, 3, rpr.color, 1);
       }
@@ -1670,6 +1689,18 @@ function render(nowMs = performance.now()) {
       const startX = ef.facing > 0 ? sx : sx - 520;
       for (let bx = 0; bx < 520; bx += 26) {
         Voxel.drawCube(ctx, startX + bx, ef.y - 12, 24, 24, 5, '#00f5d4', ef.facing);
+      }
+    } else if (Voxel && ef.type === 'tenrings_blast') {
+      // 샹치 텐 링즈 용신 파동: 10개의 거대 황금·청룡 고리가 나선형으로 500px 전방 폭격
+      for (let rIdx = 0; rIdx < 10; rIdx++) {
+        const dist = 36 + rIdx * 48;
+        const cx = sx + (ef.facing > 0 ? dist : -dist);
+        const cy = ef.y + Math.sin(rIdx * 0.9 + animFrame * 0.35) * 10;
+        const ringCol = rIdx % 2 === 0 ? '#f59e0b' : '#38bdf8';
+        for (let a = 0; a < 6; a++) {
+          const ang = (a / 6) * Math.PI * 2 + animFrame * 0.3 + rIdx;
+          Voxel.drawCube(ctx, cx + Math.cos(ang) * 15 - 4, cy + Math.sin(ang) * 20 - 4, 8, 8, 3, ringCol, ef.facing);
+        }
       }
     } else if (Voxel && ef.type === 'opticbeam') {
       const startX = ef.facing > 0 ? sx : sx - 600;

@@ -519,6 +519,18 @@
         playSimpleTone(1180, 0.18, 'sine', sfxGain, 0.24, 580);
         playSimpleTone(1760, 0.14, 'triangle', sfxGain, 0.16, 880);
         break;
+      case 'shangchi':
+        // 청아한 금속 텐 링즈 고리 공명음 + 묵직한 쿵푸 장풍 타격음
+        playSimpleTone(1040, 0.16, 'triangle', sfxGain, 0.25, 1480);
+        playSimpleTone(210, 0.12, 'sine', sfxGain, 0.34, 62);
+        playNoise(0.09, 3100, sfxGain, 0.2, false);
+        break;
+      case 'hulk':
+        // 대지를 뒤흔드는 초저음 감마 핵주먹 스매시 파열음
+        playSimpleTone(95, 0.24, 'sine', sfxGain, 0.48, 28);
+        playSimpleTone(145, 0.18, 'sawtooth', sfxGain, 0.3, 45);
+        playNoise(0.18, 620, sfxGain, 0.36, true);
+        break;
       default:
         playSimpleTone(230, 0.1, 'square', sfxGain, 0.2, 85);
         break;

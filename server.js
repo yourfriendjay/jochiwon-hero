@@ -32,9 +32,11 @@ const HERO_STATS = {
   // 1. 공격대 (Striker): 연타 투사체 정상화 + 생존 체력 보강 및 최상급 단일/전방 DPS
   ironman: { name: '아이언맨', role: 'striker', roleName: '공격대', maxHp: 135, speed: 8.7, jumpPower: 15.2, attackCooldown: 11, skillCooldown: 155, meleeMult: 1.2, accent: '#ffb703' },
   mystique: { name: '미스틱', role: 'striker', roleName: '공격대', maxHp: 130, speed: 9.9, jumpPower: 16.2, attackCooldown: 10, skillCooldown: 145, meleeMult: 1.25, accent: '#f8fafc' },
-  // 2. 탱커 (Tank): 토르 과열 완화 & 캡틴 전열 유지력 상향으로 양대 탱커 균형 조정
+  shangchi: { name: '샹치', icon: '🐉', role: 'striker', roleName: '공격대', maxHp: 135, speed: 9.4, jumpPower: 16.0, attackCooldown: 11, skillCooldown: 155, meleeMult: 1.3, accent: '#f59e0b' },
+  // 2. 탱커 (Tank): 토르 과열 완화 & 캡틴·헐크 전열 장악력으로 3대 탱커 균형 구성
   captain: { name: '캡틴 아메리카', role: 'tank', roleName: '탱커', maxHp: 220, speed: 7.9, jumpPower: 14.6, attackCooldown: 13, skillCooldown: 170, meleeMult: 1.05, accent: '#e63946' },
   thor: { name: '토르', role: 'tank', roleName: '탱커', maxHp: 195, speed: 7.4, jumpPower: 14.5, attackCooldown: 17, skillCooldown: 205, meleeMult: 1.05, accent: '#90e0ef' },
+  hulk: { name: '헐크', icon: '🟢', role: 'tank', roleName: '탱커', maxHp: 235, speed: 7.6, jumpPower: 16.2, attackCooldown: 16, skillCooldown: 185, meleeMult: 1.2, accent: '#4ade80' },
   // 3. 마법사 (Mage): 생존력(115->125) 보강 + 로키 삼중 단검·전방 투사 마법진 리워크 & 사이클롭스 2인 관통
   cyclops: { name: '사이클롭스', role: 'mage', roleName: '마법사', maxHp: 125, speed: 8.3, jumpPower: 14.9, attackCooldown: 11, skillCooldown: 160, meleeMult: 0.9, accent: '#ef4444' },
   loki: { name: '로키', role: 'mage', roleName: '마법사', maxHp: 125, speed: 8.6, jumpPower: 15.2, attackCooldown: 12, skillCooldown: 160, meleeMult: 0.9, accent: '#facc15' },
@@ -46,8 +48,10 @@ const HERO_STATS = {
 const HERO_ICONS = {
   ironman: '🦾',
   mystique: '🎭',
+  shangchi: '🐉',
   captain: '🔵',
   thor: '⚡',
+  hulk: '🟢',
   cyclops: '🕶️',
   loki: '🦌',
   invisible: '4️⃣',
@@ -540,7 +544,7 @@ function updateBotAI(bot, activeFighters, tickCount) {
   }
   const dx = target.x - bot.x;
   const dz = target.z - bot.z;
-  const prefDist = bot.hero === 'thor' ? 55 : 220;
+  const prefDist = bot.hero === 'thor' || bot.hero === 'hulk' ? 55 : bot.hero === 'shangchi' ? 130 : 220;
 
   bot.input.left = dx < -prefDist;
   bot.input.right = dx > prefDist;
@@ -708,7 +712,8 @@ function updateArena(arena) {
       p.vz = moveZ;
     }
 
-    const maxJumps = p.hero === 'spiderman' || p.hero === 'ironman' || p.hero === 'mystique' ? 2 : 1;
+    const maxJumps =
+      p.hero === 'spiderman' || p.hero === 'ironman' || p.hero === 'mystique' || p.hero === 'shangchi' ? 2 : 1;
     if (p.input.jump && !p.prevJump && p.jumpsLeft > 0) {
       p.vy = -stats.jumpPower;
       p.jumpsLeft--;
@@ -782,12 +787,20 @@ function updateArena(arena) {
           [0, 22].forEach((leadX) => {
             arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'bullet', x: p.x + p.facing * (20 + leadX), y: projY, vx: p.facing * 19.5, vy: 0, damage: 12, knockback: 4, life: 38, color: '#fbbf24' });
           });
+        } else if (p.hero === 'shangchi') {
+          // [공격대] 텐 링즈 2연쇄 비전 고리 투척 (13 x 2 = 합산 26, 각 최대 2인 관통)
+          [0, 22].forEach((leadX, idx) => {
+            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'ten_ring', x: p.x + p.facing * (22 + leadX), y: projY + (idx === 0 ? -4 : 4), vx: p.facing * 18.5, vy: 0, damage: 13, knockback: 6, pierce: true, maxHits: 2, life: 36, color: idx === 0 ? '#f59e0b' : '#38bdf8' });
+          });
         } else if (p.hero === 'captain') {
           // [탱커] 고속 비브라늄 방패 부메랑 (출발 18 + 복귀 12 = 최대 30, 고넉백)
           arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'shield', x: p.x + p.facing * 20, y: projY, vx: p.facing * 15.5, vy: 0, damage: 18, knockback: 13, heavy: true, pierce: true, boomerang: true, life: 36, color: '#e63946' });
         } else if (p.hero === 'thor') {
           // [탱커] 스톰브레이커 투척 (출발 17 + 복귀 11 = 최대 28로 원거리 과열 조정)
           arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'hammer', x: p.x + p.facing * 24, y: projY, vx: p.facing * 14, vy: 0, damage: 17, knockback: 12.5, heavy: true, pierce: true, boomerang: true, life: 36, color: '#90e0ef' });
+        } else if (p.hero === 'hulk') {
+          // [탱커] 선더클랩(Thunderclap) 감마 음파 충격파 (강력한 중거리 넉백·2인 관통)
+          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'gamma_wave', x: p.x + p.facing * 26, y: projY, vx: p.facing * 15, vy: 0, damage: 21, knockback: 15, heavy: true, pierce: true, maxHits: 2, life: 30, color: '#4ade80' });
         } else if (p.hero === 'cyclops') {
           // [마법사] 장거리 고출력 루비 광선 (데미지 25, 최대 2명 관통)
           arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'optic', x: p.x + p.facing * 22, y: p.z + p.airY - 56, vx: p.facing * 20.5, vy: 0, damage: 25, knockback: 9, heavy: true, pierce: true, maxHits: 2, life: 40, color: '#ff2a2a' });
@@ -845,6 +858,31 @@ function updateArena(arena) {
               damageFighter(arena, opp, 46 + missingBonus, p, { knockback: 14, launchY: -7, heavy: true, dir: castFacing });
             }
           }
+        } else if (p.hero === 'shangchi') {
+          // [1. 공격대 필살기] 텐 링즈 용신 파동 (전방 500px 황금/청룡 고리 폭격 + 5초 공격력 +35% 증폭!)
+          p.atkBuffTimer = 155;
+          p.invulnTimer = Math.max(p.invulnTimer, 20);
+          arena.effects.push({ type: 'tenrings_blast', x: p.x, y: skillY, facing: castFacing });
+          for (const opp of opponents) {
+            const dx = (opp.x - p.x) * castFacing;
+            if (dx > -24 && dx < 500 && Math.abs(opp.z - p.z) < 62) {
+              damageFighter(arena, opp, 50, p, { knockback: 16, launchY: -7, heavy: true, dir: castFacing });
+            }
+          }
+        } else if (p.hero === 'hulk') {
+          // [2. 탱커 필살기] 감마 월드브레이커 스매시 (전방 도약 강타 + 자가회복·슈퍼아머 + 광역 공중 에어본!)
+          p.x = Math.max(45, Math.min(ARENA_WIDTH - 45, p.x + castFacing * 105));
+          p.shieldTimer = Math.max(p.shieldTimer, 70);
+          healFighter(arena, p, 28, p);
+          arena.effects.push({ type: 'shockwave', x: p.x, y: p.z + p.airY - 18, color: '#4ade80' });
+          arena.effects.push({ type: 'explosion', x: p.x, y: p.z + p.airY - 18, color: '#22c55e' });
+          for (const opp of opponents) {
+            if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.35) < 245) {
+              if (opp.slideTimer === 0) opp.slowTimer = 100;
+              damageFighter(arena, opp, 34, p, { knockback: 18, launchY: -10.5, heavy: true });
+              if (opp.slideTimer === 0 && opp.invulnTimer <= 12) opp.hitStunTimer = 12;
+            }
+          }
         } else if (p.hero === 'thor') {
           // 토르 필살기 과열 조정: 반경 340 -> 225(예고 마법진과 일치), 보호막·자가회복·스턴 적정화 및 L키 둔화 회피 적용
           p.shieldTimer = 72;
@@ -896,7 +934,7 @@ function updateArena(arena) {
       p.skillAnim = 22;
       const skillY = p.z + p.airY - 40;
 
-      if (['cyclops', 'ironman', 'loki', 'thor', 'mystique'].includes(p.hero)) {
+      if (['cyclops', 'ironman', 'loki', 'thor', 'mystique', 'shangchi', 'hulk'].includes(p.hero)) {
         // 원거리·광역 공격형 필살기는 0.23초(7틱) 특별 전조 효과를 먼저 보여줘 상대가 L키로 회피 가능!
         p.pendingSkill = { timer: 7, facing: p.facing };
         arena.effects.push({
