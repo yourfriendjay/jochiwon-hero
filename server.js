@@ -24,6 +24,7 @@ const Z_MIN = 250;
 const Z_MAX = 575;
 const GRAVITY = 0.78;
 const TICK_RATE = 30;
+const WEAPON_COOLDOWN = 2 * TICK_RATE; // 모든 캐릭터 J 기본 원거리 무기 2초(60틱) 쿨타임
 const ROUND_SECONDS = 150;
 const TARGET_KILLS = 30;
 const TEAM_SIZE = 4;
@@ -243,6 +244,7 @@ function createFighter(id, nickname, heroKey, team, isBot = false) {
     hp: stats.maxHp,
     maxHp: stats.maxHp,
     attackCd: 0,
+    weaponCd: 0,
     attackAnim: 0,
     skillCd: 0,
     skillAnim: 0,
@@ -402,6 +404,7 @@ function resetArenaRound(arena) {
     f.hp = stats.maxHp;
     f.maxHp = stats.maxHp;
     f.attackCd = 0;
+    f.weaponCd = 0;
     f.attackAnim = 0;
     f.skillCd = 0;
     f.skillAnim = 0;
@@ -544,7 +547,9 @@ function updateBotAI(bot, activeFighters, tickCount) {
   }
   const dx = target.x - bot.x;
   const dz = target.z - bot.z;
-  const prefDist = bot.hero === 'thor' || bot.hero === 'hulk' ? 55 : bot.hero === 'shangchi' ? 130 : 220;
+  const baseRangedDist = bot.hero === 'thor' || bot.hero === 'hulk' ? 52 : bot.hero === 'shangchi' || bot.hero === 'captain' ? 95 : 210;
+  // 원거리 무기가 2초 쿨타임 중일 때는 봇도 적극적으로 근접해 펀치 난투전을 펼침
+  const prefDist = bot.weaponCd > 0 ? 52 : baseRangedDist;
 
   bot.input.left = dx < -prefDist;
   bot.input.right = dx > prefDist;
@@ -552,13 +557,14 @@ function updateBotAI(bot, activeFighters, tickCount) {
   bot.input.down = dz > 18;
   bot.facing = dx >= 0 ? 1 : -1;
 
-  const sameLane = Math.abs(dz) < 38;
+  const sameLane = Math.abs(dz) < 42;
+  const inMelee = sameLane && Math.abs(dx) < 92;
   const botStats = HERO_STATS[bot.hero] || HERO_STATS.ironman;
   const allyNeedsHeal =
     botStats.role === 'healer' &&
     activeFighters.some((a) => a.team === bot.team && a.respawnTimer === 0 && a.hp < a.maxHp * 0.75);
 
-  bot.input.attack = sameLane && Math.abs(dx) < 420 && tickCount % 18 === 0;
+  bot.input.attack = inMelee ? tickCount % 9 === 0 : sameLane && bot.weaponCd <= 0 && Math.abs(dx) < 420;
   bot.input.skill =
     bot.skillCd <= 0 &&
     (allyNeedsHeal || (sameLane && Math.abs(dx) < 280 && tickCount % 45 === 0));
@@ -640,6 +646,7 @@ function updateArena(arena) {
         p.vz = 0;
         p.vy = 0;
         p.hp = p.maxHp;
+        p.weaponCd = 0;
         p.invulnTimer = 45;
       }
       continue;
@@ -649,6 +656,7 @@ function updateArena(arena) {
 
     const stats = HERO_STATS[p.hero] || HERO_STATS.ironman;
     if (p.attackCd > 0) p.attackCd--;
+    if (p.weaponCd > 0) p.weaponCd--;
     if (p.attackAnim > 0) p.attackAnim--;
     if (p.skillCd > 0) p.skillCd--;
     if (p.skillAnim > 0) p.skillAnim--;
@@ -743,18 +751,18 @@ function updateArena(arena) {
       const projY = p.z + p.airY - 40;
       const meleeTargets = opponents.filter((o) => {
         const dx = (o.x - p.x) * p.facing;
-        return dx > -18 && dx < 84 && Math.abs(o.z - p.z) < 46 && Math.abs(o.airY - p.airY) < 55;
+        return dx > -22 && dx < 92 && Math.abs(o.z - p.z) < 48 && Math.abs(o.airY - p.airY) < 58;
       });
 
-      if (meleeTargets.length > 0) {
-        // 근접 시 벨트스크롤 3연타 격투 콤보 발동 (1타 잽 -> 2타 훅 -> 3타 스매시 어퍼컷 피니시!)
+      // 1) 적과 근접해 있거나, 원거리 기본 무기가 2초 쿨타임 중일 때는 즉각 3연타 펀치(잽->훅->어퍼컷) 발동!
+      if (meleeTargets.length > 0 || p.weaponCd > 0) {
         p.meleeStep = p.meleeWindow > 0 ? (p.meleeStep % 3) + 1 : 1;
-        p.meleeWindow = 24;
+        p.meleeWindow = 26;
         p.attackAnim = 10;
 
         const isFinisher = p.meleeStep === 3;
-        p.attackCd = isFinisher ? 14 : p.meleeStep === 2 ? 8 : 7;
-        p.vx = p.facing * (isFinisher ? 9 : 5);
+        p.attackCd = isFinisher ? 13 : p.meleeStep === 2 ? 8 : 7;
+        p.vx = p.facing * (meleeTargets.length > 0 ? (isFinisher ? 8.5 : 4.8) : 3.8);
 
         const baseDmg = isFinisher ? 30 : p.meleeStep === 2 ? 18 : 14;
         const dmg = Math.round(baseDmg * (stats.meleeMult || 1));
@@ -774,8 +782,9 @@ function updateArena(arena) {
           damageFighter(arena, mt, dmg, p, { knockback: kb, launchY, heavy: isFinisher, dir: p.facing });
         }
       } else {
-        // 원거리 시 역할군(공격대·탱커·마법사·힐러) 밸런스에 맞춘 고유 무기 발사
-        p.attackCd = stats.attackCooldown;
+        // 2) 원거리 상태 & 2초 쿨타임 준비 완료 시에만 고유 기본 무기 발사 (2초 = 60틱 쿨타임 적용!)
+        p.weaponCd = WEAPON_COOLDOWN;
+        p.attackCd = 9; // 무기 발사 직후에도 적이 붙으면 곧바로 근접 펀치 가능하도록 짧은 모션 후딜만 적용
         p.attackAnim = 10;
         if (p.hero === 'ironman') {
           // [공격대] 고화력 트윈 리펄서 2연발 (13 x 2 = 합산 26 정상 적중)
@@ -1061,6 +1070,7 @@ function updateArena(arena) {
       slideTimer: p.slideTimer,
       hitFlashTimer: p.hitFlashTimer,
       meleeStep: p.meleeStep,
+      weaponCd: p.weaponCd,
       skillCd: p.skillCd,
       shieldTimer: p.shieldTimer,
       atkBuffTimer: p.atkBuffTimer,

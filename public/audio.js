@@ -594,6 +594,11 @@
         playSimpleTone(660, 0.14, 'sine', sfxGain, 0.24, 1320);
         playNoise(0.11, 2000, sfxGain, 0.18, false);
         break;
+      case 'punch':
+        // 근접 펀치 스윙 시 경쾌한 주먹 바람 가르는 효과음
+        playNoise(0.08, 1700, sfxGain, 0.2, false);
+        playSimpleTone(195, 0.08, 'triangle', sfxGain, 0.16, 82);
+        break;
       case 'fanfare':
         playTimpani(38, 0.5, true);
         playBrass(50, 0.45, 0.22, true);

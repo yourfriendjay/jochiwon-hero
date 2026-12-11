@@ -724,6 +724,7 @@ socket.on('brawl_state', (state) => {
       });
       spawnParticles(eff.x, eff.y + 16, '#38bdf8', 10, 4.5);
     } else if (eff.type === 'melee_swing') {
+      playSfx('punch');
       visualEffects.push({ ...eff, life: 10, maxLife: 10 });
     } else {
       visualEffects.push({ ...eff, life: 20, maxLife: 20 });
@@ -1460,12 +1461,12 @@ function drawHUD(state, dtScale = 1) {
   const compact = canvas.width < 600;
   const me = state.players.find((p) => p.id === socket.id);
   if (me) {
-    const boxW = compact ? 205 : 225;
+    const boxW = compact ? 210 : 236;
     const barW = boxW - 25;
-    ctx.fillStyle = 'rgba(13, 17, 24, 0.8)';
-    ctx.fillRect(10, 12, boxW, 60);
+    ctx.fillStyle = 'rgba(13, 17, 24, 0.82)';
+    ctx.fillRect(10, 12, boxW, 76);
     ctx.strokeStyle = '#2d3748';
-    ctx.strokeRect(10, 12, boxW, 60);
+    ctx.strokeRect(10, 12, boxW, 76);
 
     const teamTag = me.team === 'blue' ? '블루' : '레드';
     const roleKo = HERO_ROLES_KO[me.hero] || '';
@@ -1475,16 +1476,25 @@ function drawHUD(state, dtScale = 1) {
     ctx.fillText(`[${teamTag}·${roleKo}] ${me.nickname} · ${HERO_NAMES_KO[me.hero] || ''}`, 20, 31);
 
     ctx.fillStyle = '#1f2633';
-    ctx.fillRect(20, 40, barW, 8);
+    ctx.fillRect(20, 39, barW, 8);
     ctx.fillStyle = '#e63946';
-    ctx.fillRect(20, 40, Math.max(0, (barW * me.hp) / me.maxHp), 8);
+    ctx.fillRect(20, 39, Math.max(0, (barW * me.hp) / me.maxHp), 8);
+
+    const wCd = me.weaponCd || 0;
+    ctx.fillStyle = wCd <= 0 ? '#38bdf8' : '#cbd5e1';
+    ctx.font = 'bold 10.5px sans-serif';
+    ctx.fillText(
+      wCd <= 0 ? '원거리 무기(J): 발사 가능 · 근접=펀치' : `원거리 무기: ${(wCd / 30).toFixed(1)}초 (근접 펀치 가능)`,
+      20,
+      60
+    );
 
     ctx.fillStyle = me.skillCd <= 0 ? '#70e000' : '#8b949e';
-    ctx.font = 'bold 11px sans-serif';
+    ctx.font = 'bold 10.5px sans-serif';
     ctx.fillText(
-      me.skillCd <= 0 ? (compact ? '필살기 준비 완료!' : '필살기 준비 완료 (K / X)') : `필살기 대기: ${Math.ceil(me.skillCd / 30)}초`,
+      me.skillCd <= 0 ? (compact ? '필살기 준비 완료!' : '필살기(K/X): 준비 완료!') : `필살기 대기: ${Math.ceil(me.skillCd / 30)}초`,
       20,
-      63
+      77
     );
   }
 
