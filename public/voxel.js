@@ -929,7 +929,7 @@
 
     // 2) 원거리 직선/돌진 필살기 조준 경고 궤적 (상대방이 눈치채고 L키로 회피할 수 있도록 표시)
     if (ef.hero === 'cyclops' || ef.hero === 'ironman' || ef.hero === 'mystique') {
-      const range = ef.hero === 'cyclops' ? 620 : ef.hero === 'ironman' ? 550 : 280;
+      const range = ef.hero === 'cyclops' ? 680 : ef.hero === 'ironman' ? 560 : 285;
       const startX = f > 0 ? sx + 16 : sx - 16 - range;
       ctx.fillStyle = ef.hero === 'cyclops' ? 'rgba(255, 42, 42, 0.28)' : ef.hero === 'ironman' ? 'rgba(0, 245, 212, 0.25)' : 'rgba(251, 191, 36, 0.25)';
       ctx.fillRect(startX, sy - 14, range, 28);
@@ -947,13 +947,14 @@
         drawCube(ctx, sx + f * d - 4, sy - 4, 8, 8, 2.5, col, f);
       }
     } else {
-      // 토르·로키 광역 필살기 바닥 위험 반경 표시
-      const warnRad = ef.hero === 'loki' ? 250 : 210;
+      // 토르(225px) · 로키(전방 145px 투사 250px 반경) 광역 필살기 바닥 위험 반경 표시
+      const warnRad = ef.hero === 'loki' ? 250 : 225;
+      const centerX = ef.hero === 'loki' ? sx + f * 145 : sx;
       ctx.strokeStyle = col;
       ctx.lineWidth = 2.5;
       ctx.setLineDash([10, 8]);
       ctx.beginPath();
-      ctx.ellipse(sx, sy + 32, warnRad, warnRad * 0.42, 0, 0, Math.PI * 2);
+      ctx.ellipse(centerX, sy + 32, warnRad, warnRad * 0.42, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }

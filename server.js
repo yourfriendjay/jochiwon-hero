@@ -29,18 +29,18 @@ const TARGET_KILLS = 30;
 const TEAM_SIZE = 4;
 
 const HERO_STATS = {
-  // 1. 공격대 (Striker): 최상급 단일/전방 DPS + 필살기 공격력 증폭 버프
-  ironman: { name: '아이언맨', role: 'striker', roleName: '공격대', maxHp: 125, speed: 8.6, jumpPower: 15.2, attackCooldown: 10, skillCooldown: 165, meleeMult: 1.2, accent: '#ffb703' },
-  mystique: { name: '미스틱', role: 'striker', roleName: '공격대', maxHp: 120, speed: 9.6, jumpPower: 16.0, attackCooldown: 9, skillCooldown: 155, meleeMult: 1.25, accent: '#f8fafc' },
-  // 2. 탱커 (Tank): 압도적 체력 + 아군 방어막 & 광역 군중제어(밀침/마비)
-  captain: { name: '캡틴 아메리카', role: 'tank', roleName: '탱커', maxHp: 215, speed: 7.5, jumpPower: 14.5, attackCooldown: 14, skillCooldown: 180, meleeMult: 0.9, accent: '#e63946' },
-  thor: { name: '토르', role: 'tank', roleName: '탱커', maxHp: 205, speed: 7.4, jumpPower: 14.5, attackCooldown: 15, skillCooldown: 185, meleeMult: 0.95, accent: '#90e0ef' },
-  // 3. 마법사 (Mage): 원거리 광역 마법 폭딜 + 적 방어막 파쇄 & 시공간 끌어당김
-  cyclops: { name: '사이클롭스', role: 'mage', roleName: '마법사', maxHp: 115, speed: 7.9, jumpPower: 14.8, attackCooldown: 13, skillCooldown: 175, meleeMult: 0.85, accent: '#ef4444' },
-  loki: { name: '로키', role: 'mage', roleName: '마법사', maxHp: 115, speed: 8.1, jumpPower: 15.0, attackCooldown: 13, skillCooldown: 175, meleeMult: 0.85, accent: '#facc15' },
-  // 4. 힐러 (Healer): 아군 전원 적정 치유(+HP) · 디버프 정화 · 버프 지원 (치유 밸런스 하향 조정)
-  invisible: { name: '인비저블 우먼', icon: '4️⃣', role: 'healer', roleName: '힐러', maxHp: 140, speed: 8.3, jumpPower: 15.2, attackCooldown: 13, skillCooldown: 195, meleeMult: 0.75, accent: '#bae6fd' },
-  spiderman: { name: '스파이더맨', icon: '🕸️', role: 'healer', roleName: '힐러', maxHp: 135, speed: 9.4, jumpPower: 16.4, attackCooldown: 12, skillCooldown: 190, meleeMult: 0.8, accent: '#ef233c' }
+  // 1. 공격대 (Striker): 연타 투사체 정상화 + 생존 체력 보강 및 최상급 단일/전방 DPS
+  ironman: { name: '아이언맨', role: 'striker', roleName: '공격대', maxHp: 135, speed: 8.7, jumpPower: 15.2, attackCooldown: 11, skillCooldown: 155, meleeMult: 1.2, accent: '#ffb703' },
+  mystique: { name: '미스틱', role: 'striker', roleName: '공격대', maxHp: 130, speed: 9.9, jumpPower: 16.2, attackCooldown: 10, skillCooldown: 145, meleeMult: 1.25, accent: '#f8fafc' },
+  // 2. 탱커 (Tank): 토르 과열 완화 & 캡틴 전열 유지력 상향으로 양대 탱커 균형 조정
+  captain: { name: '캡틴 아메리카', role: 'tank', roleName: '탱커', maxHp: 220, speed: 7.9, jumpPower: 14.6, attackCooldown: 13, skillCooldown: 170, meleeMult: 1.05, accent: '#e63946' },
+  thor: { name: '토르', role: 'tank', roleName: '탱커', maxHp: 195, speed: 7.4, jumpPower: 14.5, attackCooldown: 17, skillCooldown: 205, meleeMult: 1.05, accent: '#90e0ef' },
+  // 3. 마법사 (Mage): 생존력(115->125) 보강 + 로키 삼중 단검·전방 투사 마법진 리워크 & 사이클롭스 2인 관통
+  cyclops: { name: '사이클롭스', role: 'mage', roleName: '마법사', maxHp: 125, speed: 8.3, jumpPower: 14.9, attackCooldown: 11, skillCooldown: 160, meleeMult: 0.9, accent: '#ef4444' },
+  loki: { name: '로키', role: 'mage', roleName: '마법사', maxHp: 125, speed: 8.6, jumpPower: 15.2, attackCooldown: 12, skillCooldown: 160, meleeMult: 0.9, accent: '#facc15' },
+  // 4. 힐러 (Healer): 승률 80~100% 인비저블 우먼 하향 & 0픽 스파이더맨 상향 평준화
+  invisible: { name: '인비저블 우먼', icon: '4️⃣', role: 'healer', roleName: '힐러', maxHp: 130, speed: 8.2, jumpPower: 15.2, attackCooldown: 15, skillCooldown: 210, meleeMult: 0.75, accent: '#bae6fd' },
+  spiderman: { name: '스파이더맨', icon: '🕸️', role: 'healer', roleName: '힐러', maxHp: 140, speed: 9.5, jumpPower: 16.5, attackCooldown: 11, skillCooldown: 175, meleeMult: 0.95, accent: '#ef233c' }
 };
 
 const HERO_ICONS = {
@@ -460,11 +460,13 @@ function damageFighter(arena, target, amount, attacker, opts = {}) {
     finalDmg = Math.round(finalDmg * 1.35);
   }
 
-  const { knockback = 5.5, launchY = 0, heavy = false, dir = 0 } = opts;
+  const { knockback = 5.5, launchY = 0, heavy = false, noPostInvuln = false, dir = 0 } = opts;
   const pushDir = dir || (attacker ? (target.x >= attacker.x ? 1 : -1) : -target.facing);
 
   target.hp = Math.max(0, target.hp - finalDmg);
-  target.invulnTimer = heavy ? 11 : 5;
+  if (!noPostInvuln && heavy) {
+    target.invulnTimer = Math.max(target.invulnTimer, 9);
+  }
   target.hitFlashTimer = heavy ? 8 : 5;
   target.hitStunTimer = heavy ? 8 : 3;
   target.vx = pushDir * knockback;
@@ -771,36 +773,36 @@ function updateArena(arena) {
         p.attackCd = stats.attackCooldown;
         p.attackAnim = 10;
         if (p.hero === 'ironman') {
-          // [공격대] 고화력 트윈 리펄서 2연발 (합산 28)
-          [-6, 6].forEach((offsetY) => {
-            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'repulsor', x: p.x + p.facing * 24, y: projY + offsetY, vx: p.facing * 17, vy: 0, damage: 14, knockback: 5, life: 42, color: '#00f5d4' });
+          // [공격대] 고화력 트윈 리펄서 2연발 (13 x 2 = 합산 26 정상 적중)
+          [-6, 6].forEach((offsetY, idx) => {
+            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'repulsor', x: p.x + p.facing * (22 + idx * 10), y: projY + offsetY, vx: p.facing * 18, vy: 0, damage: 13, knockback: 4.5, life: 42, color: '#00f5d4' });
           });
         } else if (p.hero === 'mystique') {
-          // [공격대] 초고속 듀얼 피스톨 2연사 (합산 26)
-          [0, 14].forEach((leadX) => {
-            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'bullet', x: p.x + p.facing * (22 + leadX), y: projY, vx: p.facing * 19, vy: 0, damage: 13, knockback: 4.5, life: 34, color: '#fbbf24' });
+          // [공격대] 초고속 듀얼 피스톨 2연사 (12 x 2 = 합산 24 정상 적중)
+          [0, 22].forEach((leadX) => {
+            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'bullet', x: p.x + p.facing * (20 + leadX), y: projY, vx: p.facing * 19.5, vy: 0, damage: 12, knockback: 4, life: 38, color: '#fbbf24' });
           });
         } else if (p.hero === 'captain') {
-          // [탱커] 묵직한 넉백의 비브라늄 방패 투척 (데미지 19, 고넉백)
-          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'shield', x: p.x + p.facing * 20, y: projY, vx: p.facing * 13.5, vy: 0, damage: 19, knockback: 13, heavy: true, pierce: true, boomerang: true, life: 36, color: '#e63946' });
+          // [탱커] 고속 비브라늄 방패 부메랑 (출발 18 + 복귀 12 = 최대 30, 고넉백)
+          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'shield', x: p.x + p.facing * 20, y: projY, vx: p.facing * 15.5, vy: 0, damage: 18, knockback: 13, heavy: true, pierce: true, boomerang: true, life: 36, color: '#e63946' });
         } else if (p.hero === 'thor') {
-          // [탱커] 스톰브레이커 투척 (데미지 21, 고넉백)
-          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'hammer', x: p.x + p.facing * 24, y: projY, vx: p.facing * 14, vy: 0, damage: 21, knockback: 14, heavy: true, pierce: true, boomerang: true, life: 36, color: '#90e0ef' });
+          // [탱커] 스톰브레이커 투척 (출발 17 + 복귀 11 = 최대 28로 원거리 과열 조정)
+          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'hammer', x: p.x + p.facing * 24, y: projY, vx: p.facing * 14, vy: 0, damage: 17, knockback: 12.5, heavy: true, pierce: true, boomerang: true, life: 36, color: '#90e0ef' });
         } else if (p.hero === 'cyclops') {
-          // [마법사] 장거리 고출력 루비 광선 (데미지 24)
-          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'optic', x: p.x + p.facing * 22, y: p.z + p.airY - 56, vx: p.facing * 19, vy: 0, damage: 24, knockback: 9, heavy: true, life: 38, color: '#ff2a2a' });
+          // [마법사] 장거리 고출력 루비 광선 (데미지 25, 최대 2명 관통)
+          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'optic', x: p.x + p.facing * 22, y: p.z + p.airY - 56, vx: p.facing * 20.5, vy: 0, damage: 25, knockback: 9, heavy: true, pierce: true, maxHits: 2, life: 40, color: '#ff2a2a' });
         } else if (p.hero === 'loki') {
-          // [마법사] 멀티버스 에메랄드 쌍단검 (합산 24, 관통 마법)
-          [-1.2, 1.2].forEach((vzOff) => {
-            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'magic_dagger', x: p.x + p.facing * 22, y: projY, vx: p.facing * 15, vy: 0, vz: vzOff, damage: 12, knockback: 5, pierce: true, life: 36, color: '#4ade80' });
+          // [마법사] 비전 삼중 관통 단검 (정면 중앙 탄도 포함 3발 부채꼴, 발당 10 · 근중거리 20~30)
+          [-0.65, 0, 0.65].forEach((vzOff) => {
+            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'magic_dagger', x: p.x + p.facing * 22, y: projY, vx: p.facing * 16.5, vy: 0, vz: vzOff, damage: 10, knockback: 4.5, pierce: true, life: 38, color: '#4ade80' });
           });
         } else if (p.hero === 'invisible') {
-          // [힐러] 견제용 관통 포스 스피어 (데미지 15, 적 밀쳐내기)
-          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'force_bolt', x: p.x + p.facing * 22, y: projY, vx: p.facing * 14, vy: 0, damage: 15, knockback: 10, pierce: true, life: 36, color: '#7dd3fc' });
+          // [힐러] 견제용 관통 포스 스피어 (승률 과열 조정: 데미지 15 -> 13, 넉백 10 -> 8)
+          arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'force_bolt', x: p.x + p.facing * 22, y: projY, vx: p.facing * 14, vy: 0, damage: 13, knockback: 8, pierce: true, life: 35, color: '#7dd3fc' });
         } else if (p.hero === 'spiderman') {
-          // [힐러] 견제용 둔화 거미줄 2발 (합산 16, 강력 둔화)
-          [0, 12].forEach((leadX, idx) => {
-            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'web', x: p.x + p.facing * (20 + leadX), y: projY + (idx === 0 ? -3 : 3), vx: p.facing * 15, vy: 0, damage: 8, knockback: 3, slow: 75, life: 36, color: '#f8f9fa' });
+          // [힐러] 고속 트윈 거미줄 2연발 (9 x 2 = 합산 18 정상 적중 + 강력 둔화)
+          [0, 18].forEach((leadX, idx) => {
+            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'web', x: p.x + p.facing * (20 + leadX), y: projY + (idx === 0 ? -3 : 3), vx: p.facing * 17, vy: 0, damage: 9, knockback: 3.5, slow: 80, life: 38, color: '#f8f9fa' });
           });
         }
       }
@@ -815,68 +817,73 @@ function updateArena(arena) {
         const skillY = p.z + p.airY - 40;
 
         if (p.hero === 'ironman') {
-          p.atkBuffTimer = 150;
+          p.atkBuffTimer = 155;
+          p.invulnTimer = Math.max(p.invulnTimer, 16);
           arena.effects.push({ type: 'unibeam', x: p.x, y: skillY, facing: castFacing });
-          [-2.5, 2.5].forEach((vzOff) => {
-            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'repulsor', x: p.x + castFacing * 20, y: skillY - 10, vx: castFacing * 17, vy: 0, vz: vzOff, damage: 20, knockback: 8, life: 42, color: '#ffb703' });
+          [-2.2, 2.2].forEach((vzOff) => {
+            arena.projectiles.push({ id: arena.nextEntityId++, ownerId: p.id, team: p.team, z: p.z, kind: 'repulsor', x: p.x + castFacing * 20, y: skillY - 10, vx: castFacing * 18, vy: 0, vz: vzOff, damage: 20, knockback: 8, life: 42, color: '#ffb703' });
           });
           for (const opp of opponents) {
             const dx = (opp.x - p.x) * castFacing;
-            if (dx > -20 && dx < 550 && Math.abs(opp.z - p.z) < 55) {
-              damageFighter(arena, opp, 46, p, { knockback: 14, launchY: -5, heavy: true, dir: castFacing });
+            if (dx > -20 && dx < 560 && Math.abs(opp.z - p.z) < 58) {
+              damageFighter(arena, opp, 52, p, { knockback: 15, launchY: -5, heavy: true, dir: castFacing });
             }
           }
         } else if (p.hero === 'mystique') {
-          p.atkBuffTimer = 150;
+          p.atkBuffTimer = 155;
           const startX = p.x;
-          p.x = Math.max(35, Math.min(ARENA_WIDTH - 35, p.x + castFacing * 230));
-          p.invulnTimer = Math.max(p.invulnTimer, 24);
+          p.x = Math.max(35, Math.min(ARENA_WIDTH - 35, p.x + castFacing * 265));
+          p.invulnTimer = Math.max(p.invulnTimer, 28);
           [0.25, 0.55, 0.85].forEach((ratio) => {
             arena.effects.push({ type: 'slash', x: startX + (p.x - startX) * ratio, y: skillY, facing: castFacing, color: '#fbbf24' });
           });
           for (const opp of opponents) {
-            const minX = Math.min(startX, p.x) - 42;
-            const maxX = Math.max(startX, p.x) + 42;
-            if (opp.x >= minX && opp.x <= maxX && Math.abs(opp.z - p.z) < 55) {
-              const missingBonus = Math.round((opp.maxHp - opp.hp) * 0.22);
-              damageFighter(arena, opp, 42 + missingBonus, p, { knockback: 13, launchY: -7, heavy: true, dir: castFacing });
+            const minX = Math.min(startX, p.x) - 44;
+            const maxX = Math.max(startX, p.x) + 44;
+            if (opp.x >= minX && opp.x <= maxX && Math.abs(opp.z - p.z) < 58) {
+              const missingBonus = Math.round((opp.maxHp - opp.hp) * 0.3);
+              damageFighter(arena, opp, 46 + missingBonus, p, { knockback: 14, launchY: -7, heavy: true, dir: castFacing });
             }
           }
         } else if (p.hero === 'thor') {
-          p.shieldTimer = 100;
-          healFighter(arena, p, 35, p);
+          // 토르 필살기 과열 조정: 반경 340 -> 225(예고 마법진과 일치), 보호막·자가회복·스턴 적정화 및 L키 둔화 회피 적용
+          p.shieldTimer = 72;
+          healFighter(arena, p, 24, p);
           let struck = 0;
           for (const opp of opponents) {
-            if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.3) < 340) {
+            if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.35) < 225) {
               arena.effects.push({ type: 'thunder', x: opp.x, y: opp.z + opp.airY });
-              opp.slowTimer = 120;
-              damageFighter(arena, opp, 32, p, { knockback: 14, launchY: -8, heavy: true });
-              if (opp.invulnTimer <= 12) opp.hitStunTimer = 16;
+              if (opp.slideTimer === 0) opp.slowTimer = 95;
+              damageFighter(arena, opp, 28, p, { knockback: 13, launchY: -7, heavy: true });
+              if (opp.slideTimer === 0 && opp.invulnTimer <= 12) opp.hitStunTimer = 12;
               struck++;
             }
           }
           if (struck === 0) {
-            arena.effects.push({ type: 'thunder', x: p.x + castFacing * 120, y: p.z });
+            arena.effects.push({ type: 'thunder', x: p.x + castFacing * 110, y: p.z });
           }
         } else if (p.hero === 'cyclops') {
           arena.effects.push({ type: 'opticbeam', x: p.x, y: p.z + p.airY - 56, facing: castFacing });
           for (const opp of opponents) {
             const dx = (opp.x - p.x) * castFacing;
-            if (dx > -20 && dx < 640 && Math.abs(opp.z - p.z) < 64) {
-              if (opp.slideTimer === 0) opp.shieldTimer = 0; // 슬라이딩 회피 중이 아닐 때만 방어막 파쇄
-              damageFighter(arena, opp, 56, p, { knockback: 18, launchY: -6, heavy: true, dir: castFacing });
+            if (dx > -20 && dx < 680 && Math.abs(opp.z - p.z) < 66) {
+              if (opp.slideTimer === 0) opp.shieldTimer = 0;
+              damageFighter(arena, opp, 60, p, { knockback: 18, launchY: -6, heavy: true, dir: castFacing });
             }
           }
         } else if (p.hero === 'loki') {
-          arena.effects.push({ type: 'shockwave', x: p.x, y: skillY, color: '#22c55e' });
+          // 로키 필살기 리워크: 자기 몸이 아닌 전방 145px 지점에 시공간 붕괴 마법진 투사 + 환영 회피 무적 부여!
+          const vortexX = Math.max(55, Math.min(ARENA_WIDTH - 55, p.x + castFacing * 145));
+          p.invulnTimer = Math.max(p.invulnTimer, 28);
+          arena.effects.push({ type: 'shockwave', x: vortexX, y: skillY, color: '#22c55e' });
           for (const opp of opponents) {
-            if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.35) < 280) {
+            if (Math.hypot(opp.x - vortexX, (opp.z - p.z) * 1.35) < 250) {
               if (opp.slideTimer === 0) {
                 opp.shieldTimer = 0;
-                opp.slowTimer = 150;
+                opp.slowTimer = 140;
               }
-              const pullDir = p.x >= opp.x ? 1 : -1;
-              damageFighter(arena, opp, 48, p, { knockback: 11, launchY: -5, heavy: true, dir: pullDir });
+              const pullDir = vortexX >= opp.x ? 1 : -1;
+              damageFighter(arena, opp, 54, p, { knockback: 12, launchY: -5, heavy: true, dir: pullDir });
             }
           }
         }
@@ -901,38 +908,41 @@ function updateArena(arena) {
           hero: p.hero
         });
       } else if (p.hero === 'captain') {
-        // [2. 탱커 필살기] 비브라늄 요새 (아군 전원 3.5초 방어막 + 주변 적 강제 밀침 & 둔화)
+        // [2. 탱커 필살기] 비브라늄 요새 (아군 전원 3.2초 방어막 & +18 전열 회복 + 주변 적 강력 밀침 & 둔화)
         arena.effects.push({ type: 'shockwave', x: p.x, y: p.z + p.airY - 25, color: '#4ea8de' });
-        for (const ally of allies) ally.shieldTimer = 105;
+        for (const ally of allies) {
+          ally.shieldTimer = Math.max(ally.shieldTimer, 96);
+          healFighter(arena, ally, 18, p);
+        }
         for (const opp of opponents) {
-          if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.4) < 230) {
-            if (opp.slideTimer === 0) opp.slowTimer = 95;
-            damageFighter(arena, opp, 26, p, { knockback: 20, launchY: -7, heavy: true });
+          if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.35) < 255) {
+            if (opp.slideTimer === 0) opp.slowTimer = 100;
+            damageFighter(arena, opp, 32, p, { knockback: 20, launchY: -7, heavy: true });
           }
         }
       } else if (p.hero === 'invisible') {
-        // [4. 힐러 필살기] 생명의 포스 성역 (아군 전원 +38 적정 치유 & 정화 & 포스 보호막!)
+        // [4. 힐러 필살기] 생명의 포스 성역 (승률 80~100% 과열 조정: 치유 +38 -> +32, 보호막 42 -> 32틱)
         arena.effects.push({ type: 'heal_wave', x: p.x, y: skillY, color: '#4ade80' });
         for (const ally of allies) {
-          healFighter(arena, ally, 38, p);
-          ally.shieldTimer = Math.max(ally.shieldTimer, 42);
+          healFighter(arena, ally, 32, p);
+          ally.shieldTimer = Math.max(ally.shieldTimer, 32);
         }
         for (const opp of opponents) {
-          if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.4) < 200) {
-            damageFighter(arena, opp, 18, p, { knockback: 15, launchY: -4, heavy: false });
+          if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.4) < 190) {
+            damageFighter(arena, opp, 16, p, { knockback: 14, launchY: -4, heavy: false });
           }
         }
       } else if (p.hero === 'spiderman') {
-        // [4. 힐러 필살기] 나노 메디-웹 지원 (아군 전원 +32 치유 & 공격력 버프 + 적 광역 속박!)
+        // [4. 힐러 필살기] 나노 메디-웹 지원 (0픽 상향: 아군 전원 +34 치유 & 3.5초 공증 버프 + 적 광역 속박 26 피해)
         arena.effects.push({ type: 'heal_wave', x: p.x, y: skillY, color: '#38bdf8' });
         for (const ally of allies) {
-          healFighter(arena, ally, 32, p);
-          ally.atkBuffTimer = Math.max(ally.atkBuffTimer, 95);
+          healFighter(arena, ally, 34, p);
+          ally.atkBuffTimer = Math.max(ally.atkBuffTimer, 105);
         }
         for (const opp of opponents) {
-          if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.4) < 220) {
-            if (opp.slideTimer === 0) opp.slowTimer = 135;
-            damageFighter(arena, opp, 20, p, { knockback: 8, launchY: -3, heavy: false });
+          if (Math.hypot(opp.x - p.x, (opp.z - p.z) * 1.35) < 235) {
+            if (opp.slideTimer === 0) opp.slowTimer = 140;
+            damageFighter(arena, opp, 26, p, { knockback: 9, launchY: -4, heavy: false });
           }
         }
       }
@@ -948,23 +958,33 @@ function updateArena(arena) {
       proj.y += proj.vz;
     }
     proj.life--;
-    if (proj.boomerang && proj.life === 18) proj.vx = -proj.vx;
+    if (!proj.hitIds) proj.hitIds = new Set();
+    if (proj.boomerang && proj.life === 18) {
+      proj.vx = -proj.vx;
+      proj.isReturn = true;
+      proj.hitIds.clear();
+    }
 
     let remove = proj.life <= 0;
     const attacker = activeFighters.find((f) => f.id === proj.ownerId);
 
     for (const target of activeFighters) {
       if (target.team === proj.team || target.respawnTimer > 0) continue;
+      if (proj.hitIds.has(target.id)) continue;
       if (Math.abs(proj.x - target.x) < 28 && Math.abs(proj.z - target.z) < 38 && Math.abs(target.airY) < 60) {
-        damageFighter(arena, target, proj.damage, attacker, {
+        proj.hitIds.add(target.id);
+        const hitDmg = proj.isReturn ? Math.round(proj.damage * 0.65) : proj.damage;
+        damageFighter(arena, target, hitDmg, attacker, {
           knockback: proj.knockback || 5.5,
           heavy: Boolean(proj.heavy),
+          noPostInvuln: true,
           dir: proj.vx >= 0 ? 1 : -1
         });
         if (proj.slow && target.slideTimer === 0 && target.invulnTimer === 0 && target.shieldTimer === 0) {
           target.slowTimer = Math.max(target.slowTimer, proj.slow);
         }
-        if (!proj.pierce) {
+        proj.hitsCount = (proj.hitsCount || 0) + 1;
+        if (!proj.pierce || (proj.maxHits && proj.hitsCount >= proj.maxHits)) {
           remove = true;
           break;
         }
