@@ -746,8 +746,11 @@ socket.on('brawl_state', (state) => {
       }
       if (eff.type === 'dash' || eff.type === 'slide') {
         playSfx('slide');
-        afterimages.push({ x: eff.x, y: eff.y + 30, facing: eff.facing, color: eff.color, life: 12 });
-        spawnParticles(eff.x, eff.y + 10, '#cbd5e1', 8, 3.5);
+        const dir = eff.facing || 1;
+        // 저자세 슬라이딩 궤적을 따라 바닥 가까이 2단 잔상 생성
+        afterimages.push({ x: eff.x, y: eff.y, facing: dir, color: eff.color, isSlide: eff.type === 'slide', life: 13 });
+        afterimages.push({ x: eff.x + dir * 24, y: eff.y, facing: dir, color: eff.color, isSlide: eff.type === 'slide', life: 16 });
+        spawnParticles(eff.x - dir * 8, eff.y - 4, '#cbd5e1', 10, 4.2);
       }
     }
   }
@@ -1623,9 +1626,17 @@ function render(nowMs = performance.now()) {
   for (let i = afterimages.length - 1; i >= 0; i--) {
     const ai = afterimages[i];
     ctx.save();
-    ctx.globalAlpha = Math.max(0, (ai.life / 12) * 0.45);
+    ctx.globalAlpha = Math.max(0, (ai.life / 16) * 0.42);
     if (Voxel) {
-      Voxel.drawCube(ctx, ai.x - cameraX - 12, ai.y - 52, 24, 46, 5, ai.color || '#94a3b8', ai.facing || 1);
+      const f = ai.facing || 1;
+      const ax = ai.x - cameraX;
+      if (ai.isSlide) {
+        // 저자세 지면 슬라이딩 실루엣 잔상 (낮게 젖힌 상체 + 앞으로 뻗은 다리)
+        Voxel.drawCube(ctx, ax - f * 14 - 10, ai.y - 34, 20, 22, 4, ai.color || '#94a3b8', f);
+        Voxel.drawCube(ctx, (f > 0 ? ax - 4 : ax - 28), ai.y - 11, 32, 9, 3, ai.color || '#94a3b8', f);
+      } else {
+        Voxel.drawCube(ctx, ax - 12, ai.y - 52, 24, 46, 5, ai.color || '#94a3b8', f);
+      }
     }
     ctx.restore();
     ai.life -= dtScale;

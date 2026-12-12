@@ -500,12 +500,14 @@
     prevPlayerPos.set(p.id, { x: p.x, z: p.z });
 
     const inAir = p.airY < -2;
+    const isSliding = p.slideTimer > 0;
+    const slideDrop = isSliding ? 22 : 0;
     const walkPhase = animFrame * 0.36;
-    const legStride = isMoving && !inAir ? Math.sin(walkPhase) * 11 : 0;
-    const kneeLiftA = isMoving && !inAir ? Math.max(0, Math.cos(walkPhase)) * 6 : inAir ? 8 : 0;
-    const kneeLiftB = isMoving && !inAir ? Math.max(0, -Math.cos(walkPhase)) * 6 : inAir ? 4 : 0;
-    const bob = isMoving && !inAir ? Math.abs(Math.cos(walkPhase)) * 3.5 : Math.sin(animFrame * 0.1) * 1.5;
-    const isAttacking = p.attackAnim > 0 || p.skillAnim > 0;
+    const legStride = isMoving && !inAir && !isSliding ? Math.sin(walkPhase) * 11 : 0;
+    const kneeLiftA = isMoving && !inAir && !isSliding ? Math.max(0, Math.cos(walkPhase)) * 6 : inAir && !isSliding ? 8 : 0;
+    const kneeLiftB = isMoving && !inAir && !isSliding ? Math.max(0, -Math.cos(walkPhase)) * 6 : inAir && !isSliding ? 4 : 0;
+    const bob = isSliding ? 0 : isMoving && !inAir ? Math.abs(Math.cos(walkPhase)) * 3.5 : Math.sin(animFrame * 0.1) * 1.5;
+    const isAttacking = !isSliding && (p.attackAnim > 0 || p.skillAnim > 0);
     const isHitFlash = p.hitFlashTimer > 0;
     const f = p.facing >= 0 ? 1 : -1;
 
@@ -516,9 +518,9 @@
       ctx.globalAlpha = p.hero === 'invisible' && p.invulnTimer > 45 ? 0.28 : 0.58;
     }
 
-    // 복셀 계단형 그림자 + 팀 구분 복셀 링
+    // 복셀 계단형 그림자 (슬라이딩 시 바닥에 길게 깔리는 저자세 그림자) + 팀 구분 복셀 링
     const shadowScale = Math.max(0.45, 1 + p.airY / 180);
-    const sw = Math.round(44 * shadowScale);
+    const sw = Math.round((isSliding ? 62 : 44) * shadowScale);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
     ctx.fillRect(sx - sw / 2, groundZ, sw, 8);
     ctx.fillRect(sx - sw * 0.35, groundZ - 3, sw * 0.7, 14);
@@ -546,19 +548,6 @@
     ctx.scale(depthScale * bulkX, depthScale * bulkY);
     ctx.translate(-sx, -sy);
 
-    if (p.slideTimer > 0) {
-      ctx.save();
-      ctx.translate(sx, sy - 14);
-      ctx.rotate(-f * 0.72);
-      ctx.translate(-sx, -(sy - 14));
-    } else if (isHitFlash) {
-      // 모바일 GPU 드랍을 유발하는 ctx.filter 대신 고속 오프스크린 화이트 실루엣 + 경직 모션 사용
-      ctx.save();
-      ctx.translate(sx, sy - 20);
-      ctx.rotate(-f * 0.24);
-      ctx.translate(-sx, -(sy - 20));
-    }
-
     const { headCanvas, torsoCanvas, headFlash, torsoFlash, spec } = getHeroModels(p.hero, f);
     const activeHead = isHitFlash ? headFlash : headCanvas;
     const activeTorso = isHitFlash ? torsoFlash : torsoCanvas;
@@ -566,101 +555,186 @@
     const limbSubCol = isHitFlash ? '#ffffff' : spec.limbSub;
     const bootCol = isHitFlash ? '#ffffff' : spec.boot;
 
-    // 1) 아이언맨 복셀 제트 추진 불꽃
-    if (p.hero === 'ironman' && (inAir || isMoving)) {
-      const jetY = sy + (Math.floor(animFrame) % 2) * 3;
-      drawCube(ctx, sx - 6, jetY - 2, 5, 6, 2, '#00f5d4', f);
-      drawCube(ctx, sx - 4, jetY + 4, 4, 5, 2, '#fbbf24', f);
-    }
-
-    // 2) 망토 / 날개 복셀
-    drawVoxelBackgear(ctx, p.hero, sx, sy, bob, f, animFrame, inAir, isMoving, walkPhase);
-
-    // 3) 뒷다리 & 뒷팔 복셀 체인
-    const hipX = sx - f * 3;
-    const hipY = sy - 26 - bob;
-    const kneeBX = hipX - legStride * 0.5 + f * 3;
-    const kneeBY = sy - 13 - kneeLiftB;
-    const footBX = hipX - legStride;
-    const footBY = sy - 4 - kneeLiftB * 0.5;
-    drawVoxelLimb(ctx, hipX, hipY, kneeBX, kneeBY, 6.5, isHitFlash ? '#e2e8f0' : shadeHex(spec.limbMain, -28), f);
-    drawVoxelLimb(ctx, kneeBX, kneeBY, footBX, footBY, 6.5, isHitFlash ? '#e2e8f0' : shadeHex(spec.boot, -20), f);
-
-    const shBackX = sx - f * 9;
-    const shBackY = sy - 48 - bob;
-    const handBackX = shBackX - f * (isAttacking ? 12 : 6) + legStride * 0.4;
-    const handBackY = shBackY + 14;
-    drawVoxelLimb(ctx, shBackX, shBackY, handBackX, handBackY, 5.5, isHitFlash ? '#e2e8f0' : shadeHex(spec.limbMain, -25), f);
-
-    // 4) 앞다리 복셀 체인 + 무릎 복셀 패드
-    const hipFrontX = sx + f * 4;
-    const kneeFX = hipFrontX + legStride * 0.55 + f * 4;
-    const kneeFY = sy - 13 - kneeLiftA;
-    const footFX = hipFrontX + legStride;
-    const footFY = sy - 4 - kneeLiftA * 0.5;
-    drawVoxelLimb(ctx, hipFrontX, hipY, kneeFX, kneeFY, 7, limbMainCol, f);
-    drawVoxelLimb(ctx, kneeFX, kneeFY, footFX, footFY, 7, bootCol, f);
-    drawCube(ctx, kneeFX - 3, kneeFY - 3, 6, 6, 2.5, limbSubCol, f);
-
-    // 5) 베이크된 정밀 마이크로 복셀 상체 아머
-    ctx.drawImage(
-      activeTorso,
-      sx - activeTorso.width / 2,
-      sy - 56 - bob
-    );
-
-    // 필살기 오라 (복셀 큐브 링)
-    if (p.skillAnim > 0) {
-      for (let a = 0; a < 8; a++) {
-        const ang = (a / 8) * Math.PI * 2 + animFrame * 0.2;
-        const rx = sx + Math.cos(ang) * 34;
-        const ry = sy - 40 - bob + Math.sin(ang) * 20;
-        drawCube(ctx, rx - 3, ry - 3, 5, 5, 2, spec.glow, f);
+    if (isSliding) {
+      // =========================================================
+      // 순수 비공격 저자세 지면 슬라이딩(Low Ground Slide) 전용 복셀 포즈
+      // =========================================================
+      // 1) 지면 마찰 먼지 큐브 & 속도 잔상선
+      for (let d = 0; d < 4; d++) {
+        const dustLift = ((Math.floor(animFrame * 1.5) + d * 3) % 10);
+        const dx = sx - f * (12 + d * 9);
+        const dy = sy - 4 - dustLift * 0.8;
+        drawCube(ctx, dx - 3, dy - 3, 6 - d * 0.8, 6 - d * 0.8, 2, d % 2 === 0 ? '#cbd5e1' : spec.glow, f);
       }
-    }
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.fillRect(f > 0 ? sx - 38 : sx + 8, sy - 6, 30, 2.5);
+      ctx.fillRect(f > 0 ? sx - 30 : sx + 4, sy - 14, 24, 2);
 
-    // 6) 베이크된 정밀 마이크로 복셀 머리 · 투구
-    ctx.drawImage(
-      activeHead,
-      sx + f * 1 - activeHead.width / 2,
-      sy - 84 - bob
-    );
+      // 2) 바닥 뒤로 접어 넣은 뒷다리 (Tucked Back Leg)
+      const sHipBX = sx - f * 8;
+      const sHipY = sy - 10;
+      const sKneeBX = sx - f * 17;
+      const sKneeBY = sy - 7;
+      const sFootBX = sx - f * 25;
+      const sFootBY = sy - 4;
+      drawVoxelLimb(ctx, sHipBX, sHipY, sKneeBX, sKneeBY, 6.5, isHitFlash ? '#e2e8f0' : shadeHex(spec.limbMain, -28), f);
+      drawVoxelLimb(ctx, sKneeBX, sKneeBY, sFootBX, sFootBY, 6.5, isHitFlash ? '#e2e8f0' : shadeHex(spec.boot, -20), f);
 
-    // 7) 앞팔 복셀 체인 + 근접 3타 어퍼컷 모션 + 복셀 무기
-    const isUppercut = isAttacking && p.meleeStep === 3;
-    const shFrontX = sx + f * 10;
-    const shFrontY = sy - 48 - bob;
-    const elbowFX = shFrontX + f * (isUppercut ? 8 : isAttacking ? 12 : 4);
-    const elbowFY = shFrontY + (isUppercut ? -12 : isAttacking ? -2 : 9);
-    const handFX = elbowFX + f * (isUppercut ? 6 : isAttacking ? 18 : 4) - legStride * 0.35;
-    const handFY = elbowFY + (isUppercut ? -18 : isAttacking ? -3 : 7);
+      // 3) 지면 앞으로 쭉 뻗어 미끄러지는 앞다리 (Extended Sliding Lead Leg)
+      const sHipFX = sx - f * 2;
+      const sKneeFX = sx + f * 15;
+      const sKneeFY = sy - 7;
+      const sFootFX = sx + f * 31;
+      const sFootFY = sy - 4;
+      drawVoxelLimb(ctx, sHipFX, sHipY, sKneeFX, sKneeFY, 7, limbMainCol, f);
+      drawVoxelLimb(ctx, sKneeFX, sKneeFY, sFootFX, sFootFY, 7, bootCol, f);
+      drawCube(ctx, sKneeFX - 3, sKneeFY - 3, 6, 6, 2.5, limbSubCol, f);
+      // 위로 세워진 앞발 부츠 끝
+      drawCube(ctx, sFootFX + f * 2 - 3.5, sFootFY - 6, 7, 8, 2.5, bootCol, f);
 
-    drawVoxelLimb(ctx, shFrontX, shFrontY, elbowFX, elbowFY, 6.5, limbMainCol, f);
-    drawVoxelLimb(ctx, elbowFX, elbowFY, handFX, handFY, 6, limbSubCol, f);
+      // 4) 바닥 가까이 낮춰 뒤로 젖힌 상체·망토·머리·균형 잡는 양팔 (비공격 자세)
+      ctx.save();
+      const pivotX = sx - f * 7;
+      const pivotY = sy - 12;
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(-f * 0.46);
+      ctx.translate(-pivotX, -pivotY);
 
-    if (p.hero === 'thor') {
-      // 복셀 스톰브레이커
-      drawVoxelLimb(ctx, handFX, handFY + 2, handFX + f * 8, handFY - 18, 4, '#78350f', f);
-      drawCube(ctx, handFX + f * 8 - 7, handFY - 25, 14, 9, 3, '#cbd5e1', f);
-      if (animFrame % 8 < 4) {
-        drawCube(ctx, handFX + f * 8 - 2, handFY - 30, 4, 4, 2, '#90e0ef', f);
+      drawVoxelBackgear(ctx, p.hero, sx - f * 5, sy + slideDrop, 0, f, animFrame, false, true, walkPhase);
+
+      // 뒤쪽 바닥을 짚듯이 뻗은 뒷팔
+      const sShBX = sx - f * 12;
+      const sShBY = sy - 48 + slideDrop;
+      drawVoxelLimb(ctx, sShBX, sShBY, sShBX - f * 13, sShBY + 15, 5.5, isHitFlash ? '#e2e8f0' : shadeHex(spec.limbMain, -25), f);
+
+      // 낮아진 상체 & 머리
+      ctx.drawImage(activeTorso, sx - f * 4 - activeTorso.width / 2, sy - 56 + slideDrop);
+      ctx.drawImage(activeHead, sx - f * 2 - activeHead.width / 2, sy - 83 + slideDrop);
+
+      // 몸통 옆으로 바짝 당겨 방어·균형을 잡는 앞팔 (공격 무기 휘두르지 않음)
+      const sShFX = sx + f * 4;
+      const sShFY = sy - 46 + slideDrop;
+      const sElbFX = sShFX - f * 3;
+      const sElbFY = sShFY + 10;
+      const sHandFX = sElbFX + f * 8;
+      const sHandFY = sElbFY + 3;
+      drawVoxelLimb(ctx, sShFX, sShFY, sElbFX, sElbFY, 6.5, limbMainCol, f);
+      drawVoxelLimb(ctx, sElbFX, sElbFY, sHandFX, sHandFY, 6, limbSubCol, f);
+      if (p.hero === 'captain') {
+        // 캡틴은 슬라이딩 중 방패를 몸 옆에 밀착해 자세를 낮춤
+        drawCube(ctx, sHandFX - 7, sHandFY - 7, 14, 15, 3, '#dc2626', f);
+        drawCube(ctx, sHandFX - 4, sHandFY - 4, 8, 9, 2, '#1d4ed8', f);
       }
-    } else if (p.hero === 'captain') {
-      // 복셀 비브라늄 방패
-      drawCube(ctx, handFX + f * 2 - 8, handFY - 9, 16, 18, 3, '#dc2626', f);
-      drawCube(ctx, handFX + f * 3 - 5, handFY - 6, 10, 12, 2, '#f8fafc', f);
-      drawCube(ctx, handFX + f * 4 - 3, handFY - 3, 6, 6, 2, '#1d4ed8', f);
-    } else if (p.hero === 'loki') {
-      drawCube(ctx, handFX + f * 4 - 3, handFY - 3, 6, 6, 2, '#4ade80', f);
-    } else if (p.hero === 'shangchi') {
-      // 전완부에 감긴 황금/청색 텐 링즈 팔찌
-      drawCube(ctx, elbowFX - 3, elbowFY - 3, 6, 6, 2.2, '#38bdf8', f);
-      drawCube(ctx, handFX + f * 3 - 4, handFY - 4, 8, 8, 2.5, '#f59e0b', f);
-    } else if (p.hero === 'hulk') {
-      // 헐크의 거대한 감마 핵주먹
-      drawCube(ctx, handFX + f * 3 - 6, handFY - 6, 12, 12, 4, isHitFlash ? '#ffffff' : '#16a34a', f);
-    } else if (isAttacking) {
-      drawCube(ctx, handFX + f * 6 - 4, handFY - 4, 8, 8, 2.5, spec.glow, f);
+      ctx.restore();
+    } else {
+      if (isHitFlash) {
+        // 모바일 GPU 드랍을 유발하는 ctx.filter 대신 고속 오프스크린 화이트 실루엣 + 경직 모션 사용
+        ctx.save();
+        ctx.translate(sx, sy - 20);
+        ctx.rotate(-f * 0.24);
+        ctx.translate(-sx, -(sy - 20));
+      }
+
+      // 1) 아이언맨 복셀 제트 추진 불꽃
+      if (p.hero === 'ironman' && (inAir || isMoving)) {
+        const jetY = sy + (Math.floor(animFrame) % 2) * 3;
+        drawCube(ctx, sx - 6, jetY - 2, 5, 6, 2, '#00f5d4', f);
+        drawCube(ctx, sx - 4, jetY + 4, 4, 5, 2, '#fbbf24', f);
+      }
+
+      // 2) 망토 / 날개 복셀
+      drawVoxelBackgear(ctx, p.hero, sx, sy, bob, f, animFrame, inAir, isMoving, walkPhase);
+
+      // 3) 뒷다리 & 뒷팔 복셀 체인
+      const hipX = sx - f * 3;
+      const hipY = sy - 26 - bob;
+      const kneeBX = hipX - legStride * 0.5 + f * 3;
+      const kneeBY = sy - 13 - kneeLiftB;
+      const footBX = hipX - legStride;
+      const footBY = sy - 4 - kneeLiftB * 0.5;
+      drawVoxelLimb(ctx, hipX, hipY, kneeBX, kneeBY, 6.5, isHitFlash ? '#e2e8f0' : shadeHex(spec.limbMain, -28), f);
+      drawVoxelLimb(ctx, kneeBX, kneeBY, footBX, footBY, 6.5, isHitFlash ? '#e2e8f0' : shadeHex(spec.boot, -20), f);
+
+      const shBackX = sx - f * 9;
+      const shBackY = sy - 48 - bob;
+      const handBackX = shBackX - f * (isAttacking ? 12 : 6) + legStride * 0.4;
+      const handBackY = shBackY + 14;
+      drawVoxelLimb(ctx, shBackX, shBackY, handBackX, handBackY, 5.5, isHitFlash ? '#e2e8f0' : shadeHex(spec.limbMain, -25), f);
+
+      // 4) 앞다리 복셀 체인 + 무릎 복셀 패드
+      const hipFrontX = sx + f * 4;
+      const kneeFX = hipFrontX + legStride * 0.55 + f * 4;
+      const kneeFY = sy - 13 - kneeLiftA;
+      const footFX = hipFrontX + legStride;
+      const footFY = sy - 4 - kneeLiftA * 0.5;
+      drawVoxelLimb(ctx, hipFrontX, hipY, kneeFX, kneeFY, 7, limbMainCol, f);
+      drawVoxelLimb(ctx, kneeFX, kneeFY, footFX, footFY, 7, bootCol, f);
+      drawCube(ctx, kneeFX - 3, kneeFY - 3, 6, 6, 2.5, limbSubCol, f);
+
+      // 5) 베이크된 정밀 마이크로 복셀 상체 아머
+      ctx.drawImage(
+        activeTorso,
+        sx - activeTorso.width / 2,
+        sy - 56 - bob
+      );
+
+      // 필살기 오라 (복셀 큐브 링)
+      if (p.skillAnim > 0) {
+        for (let a = 0; a < 8; a++) {
+          const ang = (a / 8) * Math.PI * 2 + animFrame * 0.2;
+          const rx = sx + Math.cos(ang) * 34;
+          const ry = sy - 40 - bob + Math.sin(ang) * 20;
+          drawCube(ctx, rx - 3, ry - 3, 5, 5, 2, spec.glow, f);
+        }
+      }
+
+      // 6) 베이크된 정밀 마이크로 복셀 머리 · 투구
+      ctx.drawImage(
+        activeHead,
+        sx + f * 1 - activeHead.width / 2,
+        sy - 84 - bob
+      );
+
+      // 7) 앞팔 복셀 체인 + 근접 3타 어퍼컷 모션 + 복셀 무기
+      const isUppercut = isAttacking && p.meleeStep === 3;
+      const shFrontX = sx + f * 10;
+      const shFrontY = sy - 48 - bob;
+      const elbowFX = shFrontX + f * (isUppercut ? 8 : isAttacking ? 12 : 4);
+      const elbowFY = shFrontY + (isUppercut ? -12 : isAttacking ? -2 : 9);
+      const handFX = elbowFX + f * (isUppercut ? 6 : isAttacking ? 18 : 4) - legStride * 0.35;
+      const handFY = elbowFY + (isUppercut ? -18 : isAttacking ? -3 : 7);
+
+      drawVoxelLimb(ctx, shFrontX, shFrontY, elbowFX, elbowFY, 6.5, limbMainCol, f);
+      drawVoxelLimb(ctx, elbowFX, elbowFY, handFX, handFY, 6, limbSubCol, f);
+
+      if (p.hero === 'thor') {
+        // 복셀 스톰브레이커
+        drawVoxelLimb(ctx, handFX, handFY + 2, handFX + f * 8, handFY - 18, 4, '#78350f', f);
+        drawCube(ctx, handFX + f * 8 - 7, handFY - 25, 14, 9, 3, '#cbd5e1', f);
+        if (animFrame % 8 < 4) {
+          drawCube(ctx, handFX + f * 8 - 2, handFY - 30, 4, 4, 2, '#90e0ef', f);
+        }
+      } else if (p.hero === 'captain') {
+        // 복셀 비브라늄 방패
+        drawCube(ctx, handFX + f * 2 - 8, handFY - 9, 16, 18, 3, '#dc2626', f);
+        drawCube(ctx, handFX + f * 3 - 5, handFY - 6, 10, 12, 2, '#f8fafc', f);
+        drawCube(ctx, handFX + f * 4 - 3, handFY - 3, 6, 6, 2, '#1d4ed8', f);
+      } else if (p.hero === 'loki') {
+        drawCube(ctx, handFX + f * 4 - 3, handFY - 3, 6, 6, 2, '#4ade80', f);
+      } else if (p.hero === 'shangchi') {
+        // 전완부에 감긴 황금/청색 텐 링즈 팔찌
+        drawCube(ctx, elbowFX - 3, elbowFY - 3, 6, 6, 2.2, '#38bdf8', f);
+        drawCube(ctx, handFX + f * 3 - 4, handFY - 4, 8, 8, 2.5, '#f59e0b', f);
+      } else if (p.hero === 'hulk') {
+        // 헐크의 거대한 감마 핵주먹
+        drawCube(ctx, handFX + f * 3 - 6, handFY - 6, 12, 12, 4, isHitFlash ? '#ffffff' : '#16a34a', f);
+      } else if (isAttacking) {
+        drawCube(ctx, handFX + f * 6 - 4, handFY - 4, 8, 8, 2.5, spec.glow, f);
+      }
+
+      if (isHitFlash) {
+        ctx.restore();
+      }
     }
 
     // 쉴드 복셀 배리어 코너 큐브
@@ -668,7 +742,7 @@
       for (let a = 0; a < 10; a++) {
         const ang = (a / 10) * Math.PI * 2 + animFrame * 0.1;
         const bx = sx + Math.cos(ang) * 34;
-        const by = sy - 42 - bob + Math.sin(ang) * 34;
+        const by = sy - 42 + slideDrop * 0.6 - bob + Math.sin(ang) * 34;
         drawCube(ctx, bx - 2.5, by - 2.5, 5, 5, 2, '#4ea8de', f);
       }
     }
@@ -683,23 +757,20 @@
       }
     }
 
-    if (p.slideTimer > 0 || p.hitFlashTimer > 0) {
-      ctx.restore();
-    }
     ctx.restore(); // depthScale 복구
 
-    // 닉네임 & 복셀 스타일 체력바
+    // 닉네임 & 복셀 스타일 체력바 (슬라이딩 시 낮아진 자세에 맞춰 자연스럽게 하강)
     ctx.fillStyle = isMe ? '#ffd166' : teamCol;
     ctx.font = 'bold 12px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(p.nickname, sx, sy - 96 - bob);
+    ctx.fillText(p.nickname, sx, sy - 96 + slideDrop - bob);
 
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(sx - 22, sy - 90 - bob, 44, 6);
+    ctx.fillRect(sx - 22, sy - 90 + slideDrop - bob, 44, 6);
     const hpBlocks = Math.ceil((Math.max(0, p.hp) / p.maxHp) * 8);
     for (let b = 0; b < hpBlocks; b++) {
       ctx.fillStyle = b < 2 && hpBlocks <= 2 ? '#fbbf24' : teamCol;
-      ctx.fillRect(sx - 21 + b * 5.3, sy - 89 - bob, 4.3, 4);
+      ctx.fillRect(sx - 21 + b * 5.3, sy - 89 + slideDrop - bob, 4.3, 4);
     }
 
     ctx.restore();

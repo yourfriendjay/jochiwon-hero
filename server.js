@@ -692,7 +692,7 @@ function updateArena(arena) {
     if (p.input.up) moveZ -= stats.speed * 0.82 * speedFactor;
     if (p.input.down) moveZ += stats.speed * 0.82 * speedFactor;
 
-    // 방향키 + L(대시) -> 무적 슬라이딩 회피
+    // 방향키 + L(회피) -> 공격 판정이 없는 순수 저자세 지면 슬라이딩 회피!
     if (p.input.dash && p.dashCd <= 0) {
       let sx = 0;
       let sz = 0;
@@ -702,13 +702,15 @@ function updateArena(arena) {
       if (p.input.down) sz += 0.7;
       if (sx === 0 && sz === 0) sx = p.facing;
       const len = Math.hypot(sx, sz) || 1;
-      p.vx = (sx / len) * 20;
-      p.vz = (sz / len) * 12;
+      p.vx = (sx / len) * 21;
+      p.vz = (sz / len) * 12.5;
+      if (p.airY < 0) p.vy = Math.max(p.vy, 7); // 공중에서 눌러도 빠르게 바닥으로 착지해 슬라이딩
       if (sx !== 0) p.facing = sx > 0 ? 1 : -1;
+      p.attackAnim = 0;
       p.dashCd = 26;
-      p.slideTimer = 16;
+      p.slideTimer = 17;
       p.invulnTimer = Math.max(p.invulnTimer, 22);
-      arena.effects.push({ type: 'slide', x: p.x, y: p.z + p.airY - 12, facing: p.facing, color: stats.accent });
+      arena.effects.push({ type: 'slide', x: p.x, y: p.z + p.airY, facing: p.facing, color: stats.accent });
     }
 
     if (p.slideTimer > 0 || p.hitStunTimer > 0) {
@@ -747,7 +749,8 @@ function updateArena(arena) {
     const allies = activeFighters.filter((a) => a.team === p.team && a.respawnTimer === 0);
     const opponents = activeFighters.filter((o) => o.team !== p.team && o.respawnTimer === 0);
 
-    if (p.input.attack && p.attackCd <= 0 && p.hitStunTimer === 0) {
+    // 슬라이딩 회피 중(p.slideTimer > 0)에는 공격 기능이 발동하지 않는 순수 회피 상태 유지
+    if (p.input.attack && p.attackCd <= 0 && p.hitStunTimer === 0 && p.slideTimer === 0) {
       const projY = p.z + p.airY - 40;
       const meleeTargets = opponents.filter((o) => {
         const dx = (o.x - p.x) * p.facing;
@@ -937,8 +940,8 @@ function updateArena(arena) {
       }
     }
 
-    // 4대 역할군(Role) 정체성이 발현되는 필살기 스킬 시작
-    if (p.input.skill && p.skillCd <= 0 && !p.pendingSkill) {
+    // 4대 역할군(Role) 정체성이 발현되는 필살기 스킬 시작 (슬라이딩 중 발동 잠금)
+    if (p.input.skill && p.skillCd <= 0 && !p.pendingSkill && p.slideTimer === 0) {
       p.skillCd = stats.skillCooldown;
       p.skillAnim = 22;
       const skillY = p.z + p.airY - 40;
