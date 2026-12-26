@@ -1,0 +1,568 @@
+body.mode-3d {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  display: block;
+  background: #07100c;
+}
+
+#viewport-3d {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 1;
+}
+
+#gl-canvas,
+#hud-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#hud-canvas {
+  pointer-events: none;
+  z-index: 2;
+}
+
+.overlay-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+  background: rgba(6, 12, 10, 0.72);
+  backdrop-filter: blur(5px);
+}
+
+.overlay-screen.active {
+  display: flex;
+}
+
+.glass-card {
+  width: 100%;
+  background: rgba(15, 22, 31, 0.94);
+  border: 1px solid rgba(112, 224, 0, 0.28);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+}
+
+.home-links-row {
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.link-btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.select-card-3d {
+  max-width: 960px;
+}
+
+.hero-grid-3d {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.hero-card-3d {
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #0d131c;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.1s;
+}
+
+.hero-card-3d:hover {
+  border-color: #4b5c78;
+}
+
+.hero-card-3d.selected {
+  border-color: var(--hero-gold);
+  background: rgba(255, 183, 3, 0.13);
+}
+
+.hero-weapons-mini {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.w-pill {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.ult-mini {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* 인게임 TPS HUD */
+.hud-3d {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.hud-top-bar {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hud-top-left,
+.hud-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.hud-mini-lb {
+  position: absolute;
+  top: 58px;
+  right: 14px;
+  width: 196px;
+  background: rgba(11, 16, 24, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+}
+
+.lb-title {
+  color: #ffd166;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.mini-lb-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+  font-weight: 700;
+}
+
+.mini-lb-row.me {
+  color: var(--doom-glow);
+}
+
+.hud-banner {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(7, 12, 18, 0.86);
+  border: 1px solid var(--doom-glow);
+  color: #fff;
+  padding: 7px 18px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.hud-combo {
+  position: absolute;
+  left: 24px;
+  top: 40%;
+  text-align: center;
+}
+
+.combo-num {
+  font-size: 32px;
+  font-weight: 900;
+  font-style: italic;
+  color: #70e000;
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.9);
+}
+
+.combo-sub {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #fff;
+}
+
+/* 동적 크로스헤어 + 히트마커 */
+.crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -50%);
+  transition: transform 0.1s ease;
+}
+
+.crosshair.ads {
+  transform: translate(-50%, -50%) scale(0.7);
+}
+
+.ch-line {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.85);
+}
+
+.ch-top { width: 2px; height: 8px; left: 16px; top: 2px; }
+.ch-bottom { width: 2px; height: 8px; left: 16px; bottom: 2px; }
+.ch-left { width: 8px; height: 2px; top: 16px; left: 2px; }
+.ch-right { width: 8px; height: 2px; top: 16px; right: 2px; }
+
+.ch-dot {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  left: 15px;
+  top: 15px;
+  background: #70e000;
+}
+
+.hitmarker {
+  position: absolute;
+  inset: 0;
+}
+
+.hitmarker::before,
+.hitmarker::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  top: 4px;
+  width: 2.5px;
+  height: 26px;
+  background: #ffd166;
+  box-shadow: 0 0 8px #ff4d6d;
+}
+
+.hitmarker::before { transform: rotate(45deg); }
+.hitmarker::after { transform: rotate(-45deg); }
+
+.reload-ring-wrap {
+  position: absolute;
+  top: 42px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 110px;
+  text-align: center;
+}
+
+.reload-bar-bg {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 36, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.reload-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #70e000);
+}
+
+.reload-label {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fde047;
+  text-shadow: 0 1px 4px #000;
+}
+
+.lock-hint {
+  position: absolute;
+  top: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  cursor: pointer;
+  background: rgba(12, 18, 28, 0.86);
+  color: #fde047;
+  border: 1px solid rgba(253, 224, 71, 0.5);
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+/* 좌하단 상태창 */
+.hud-bottom-left {
+  position: absolute;
+  left: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: 268px;
+  background: rgba(11, 16, 24, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.me-label {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #f8fafc;
+  margin-bottom: 6px;
+}
+
+.hp-bar-outer {
+  position: relative;
+  height: 16px;
+  border-radius: 6px;
+  background: #1b2230;
+  overflow: hidden;
+  border: 1px solid #334155;
+}
+
+.hp-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #e63946, #ff6b6b);
+  transition: width 0.08s linear;
+}
+
+.hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 1px 3px #000;
+}
+
+.skill-chips {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.skill-chip {
+  flex: 1;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(15, 23, 36, 0.9);
+  border: 1px solid #334155;
+  color: var(--muted);
+}
+
+.skill-chip.ready {
+  border-color: rgba(112, 224, 0, 0.65);
+  color: #b7f774;
+}
+
+/* 우하단 3무기 도크 */
+.hud-bottom-right {
+  position: absolute;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  background: rgba(11, 16, 24, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 12px;
+  padding: 10px 12px;
+  min-width: 280px;
+}
+
+.weapon-dock {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.weapon-slot {
+  background: #0d131c;
+  border: 1px solid #2b3648;
+  border-radius: 8px;
+  padding: 5px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.weapon-slot.active {
+  border-color: var(--hero-gold);
+  background: rgba(255, 183, 3, 0.14);
+  color: #fff;
+}
+
+.slot-key {
+  font-weight: 900;
+  color: var(--hero-gold);
+}
+
+.slot-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+
+.slot-ammo {
+  font-weight: 800;
+  color: #38bdf8;
+}
+
+.ammo-big-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.cur-weapon-name {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.ammo-big {
+  font-size: 20px;
+  font-weight: 900;
+  color: #38bdf8;
+}
+
+.key-hints {
+  margin-top: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.key-hints code {
+  background: #1a2333;
+  color: #e2e8f0;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-weight: 800;
+  font-family: inherit;
+}
+
+/* 모바일 터치 컨트롤 */
+.mobile-3d-controls {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.look-pad-3d {
+  position: absolute;
+  top: 52px;
+  right: 0;
+  bottom: 0;
+  left: 42%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.joy-3d {
+  left: 14px;
+  bottom: 20px;
+}
+
+.m3d-actions {
+  position: absolute;
+  right: 12px;
+  bottom: 18px;
+  width: 190px;
+  height: 170px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.m3d-btn {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  color: #fff;
+  font-weight: 900;
+  font-size: 11px;
+  opacity: 0.86;
+  touch-action: none;
+}
+
+.m-fire { width: 70px; height: 70px; right: 2px; bottom: 2px; font-size: 14px; background: #e63946; }
+.m-ult { width: 52px; height: 52px; right: 82px; bottom: 4px; background: #2b8a00; }
+.m-roll { width: 50px; height: 50px; right: 74px; bottom: 66px; background: #d97706; }
+.m-jump { width: 50px; height: 50px; right: 8px; bottom: 82px; background: #0284c7; }
+.m-reload { width: 46px; height: 46px; right: 136px; bottom: 18px; background: #475569; }
+.m-swap { width: 48px; height: 48px; right: 128px; bottom: 78px; background: #6d28d9; }
+
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+  .hero-grid-3d {
+    grid-template-columns: 1fr;
+  }
+  .mobile-3d-controls {
+    display: block;
+  }
+  .key-hints,
+  .lock-hint,
+  .hud-mini-lb {
+    display: none;
+  }
+  .hud-bottom-left {
+    top: 56px;
+    bottom: auto;
+    left: 10px;
+    width: 210px;
+    padding: 7px 9px;
+  }
+  .hud-bottom-right {
+    top: 56px;
+    bottom: auto;
+    right: 10px;
+    min-width: 0;
+    width: 155px;
+    padding: 6px 8px;
+  }
+  .weapon-dock {
+    display: none;
+  }
+}

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>어벤져스: 둠스데이 3D 액션 난투극</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/3d.css" />
+</head>
+<body class="mode-3d">
+  <!-- 풀스크린 3D WebGL 캔버스 & 2D 투영 오버레이 캔버스 -->
+  <div id="viewport-3d">
+    <canvas id="gl-canvas"></canvas>
+    <canvas id="hud-canvas"></canvas>
+  </div>
+
+  <!-- 1. 입장 오버레이 -->
+  <section id="overlay-auth" class="overlay-screen active">
+    <div class="auth-card glass-card">
+      <div class="badge">3D TPS 4:4 멀티플레이어 액션 난투극</div>
+      <h1>어벤져스: <span class="doom-text">둠스데이 3D</span></h1>
+      <p class="subtitle">
+        마우스 회전 · 좌클릭 공격/사격 · 우클릭 정밀 조준(ADS)<br />
+        <strong>Q/E</strong> 3무기 교체 · <strong>R</strong> 리로드 · <strong>C</strong> 무적 구르기 · <strong>F</strong> 필살기
+      </p>
+
+      <div class="form-group auth-user-group">
+        <label for="input-userid-3d">사용자 아이디</label>
+        <input id="input-userid-3d" type="text" maxlength="12" placeholder="예: 토니" autocomplete="off" />
+      </div>
+
+      <div class="auth-actions-stack">
+        <button id="btn-enter-3d" type="button" class="btn primary full">3D 난투극 바로입장</button>
+        <button id="btn-friend-toggle-3d" type="button" class="btn friend-btn full">친구와 함께하기</button>
+      </div>
+
+      <div id="friend-room-box-3d" class="friend-room-box hidden">
+        <label for="input-room-3d">방번호 (4자리 숫자)</label>
+        <div class="room-input-row">
+          <input id="input-room-3d" type="text" inputmode="numeric" maxlength="4" placeholder="0000~9999" autocomplete="off" />
+          <button id="btn-room-enter-3d" type="button" class="btn accent room-enter-btn">방번호 입장</button>
+        </div>
+      </div>
+
+      <div class="home-links-row">
+        <button id="btn-mute-home-3d" type="button" class="btn ghost small">🔊 배경음악 켜짐</button>
+        <a href="/" class="btn ghost small link-btn">🕹️ 2.5D 모드</a>
+        <a href="/stats" class="btn ghost small link-btn">📊 통계 보드</a>
+      </div>
+      <p id="auth-error-3d" class="error-msg"></p>
+    </div>
+  </section>
+
+  <!-- 2. 10종 영웅 선택 오버레이 -->
+  <section id="overlay-select" class="overlay-screen">
+    <div class="select-card glass-card select-card-3d">
+      <div class="select-header">
+        <div>
+          <h2>3D 영웅을 선택하세요</h2>
+          <p class="subtitle small-mb">영웅별 고유 3종 무기(근접 / 보조 / 메인)와 필살기가 제공됩니다.</p>
+        </div>
+        <button id="btn-invite-sel-3d" type="button" class="btn accent small">초대 링크 복사</button>
+      </div>
+
+      <div id="hero-grid-3d" class="hero-grid-3d"></div>
+
+      <button id="btn-deploy-3d" type="button" class="btn primary full">3D 전장 출격!</button>
+    </div>
+  </section>
+
+  <!-- 3. 인게임 TPS HUD -->
+  <div id="hud-3d" class="hud-3d hidden">
+    <!-- 상단 바 -->
+    <div class="hud-top-bar">
+      <div class="hud-top-left">
+        <div class="wave-badge">👥 <strong id="hud-count">0</strong>명</div>
+        <div class="wave-badge team-toll-badge">
+          <span class="team-blue">블루 <strong id="hud-blue">0</strong></span>
+          <span class="vs-divider">:</span>
+          <span class="team-red"><strong id="hud-red">0</strong> 레드</span>
+          <span class="goal-tag">(목표 30)</span>
+        </div>
+        <div class="wave-badge">⏱️ <strong id="hud-timer">02:30</strong></div>
+      </div>
+      <div class="hud-top-right">
+        <button id="btn-invite-3d" type="button" class="btn accent small">초대 복사</button>
+        <button id="btn-mute-3d" type="button" class="btn ghost small">🔊 소리 켜짐</button>
+        <button id="btn-exit-3d" type="button" class="btn ghost small">나가기</button>
+      </div>
+    </div>
+
+    <!-- 우측 상단 실시간 순위 -->
+    <div id="hud-leaderboard" class="hud-mini-lb">
+      <div class="lb-title">🏆 실시간 순위</div>
+      <div id="hud-lb-rows"></div>
+    </div>
+
+    <!-- 중앙 킬/합류 배너 -->
+    <div id="hud-banner" class="hud-banner hidden"></div>
+
+    <!-- 콤보 표시 -->
+    <div id="hud-combo" class="hud-combo hidden">
+      <div id="hud-combo-num" class="combo-num">2 HIT!</div>
+      <div class="combo-sub">COMBO</div>
+    </div>
+
+    <!-- 동적 크로스헤어 + 히트마커 + 리로드 바 -->
+    <div id="crosshair" class="crosshair">
+      <span class="ch-line ch-top"></span>
+      <span class="ch-line ch-bottom"></span>
+      <span class="ch-line ch-left"></span>
+      <span class="ch-line ch-right"></span>
+      <span class="ch-dot"></span>
+      <div id="hitmarker" class="hitmarker hidden"></div>
+      <div id="reload-ring-wrap" class="reload-ring-wrap hidden">
+        <div class="reload-bar-bg"><div id="reload-bar-fill" class="reload-bar-fill"></div></div>
+        <span class="reload-label">리로드 중...</span>
+      </div>
+    </div>
+
+    <!-- 마우스 포인터 락 안내 칩 -->
+    <button id="lock-hint" type="button" class="lock-hint">🖱️ 화면을 클릭해 시점 고정 (ESC 해제)</button>
+
+    <!-- 좌하단 내 상태 (HP / C 구르기 / F 필살기) -->
+    <div class="hud-bottom-left">
+      <div id="hud-me-label" class="me-label">[블루 · 공격대] 토니 · 아이언맨</div>
+      <div class="hp-bar-outer">
+        <div id="hud-hp-fill" class="hp-bar-fill"></div>
+        <span id="hud-hp-text" class="hp-text">135 / 135</span>
+      </div>
+      <div class="skill-chips">
+        <div id="chip-roll" class="skill-chip ready"><strong>C</strong> 구르기 준비</div>
+        <div id="chip-ult" class="skill-chip ready"><strong>F</strong> 필살기 준비</div>
+      </div>
+    </div>
+
+    <!-- 우하단 Q/E 3종 무기 도크 & 탄창 표시 -->
+    <div class="hud-bottom-right">
+      <div class="weapon-dock">
+        <div id="w-slot-0" class="weapon-slot">
+          <span class="slot-key">1</span>
+          <span class="slot-name" id="w-name-0">근접</span>
+          <span class="slot-ammo">∞</span>
+        </div>
+        <div id="w-slot-1" class="weapon-slot active">
+          <span class="slot-key">2</span>
+          <span class="slot-name" id="w-name-1">보조</span>
+          <span class="slot-ammo" id="w-ammo-1">12/12</span>
+        </div>
+        <div id="w-slot-2" class="weapon-slot">
+          <span class="slot-key">3</span>
+          <span class="slot-name" id="w-name-2">메인</span>
+          <span class="slot-ammo" id="w-ammo-2">6/6</span>
+        </div>
+      </div>
+      <div class="ammo-big-row">
+        <span id="hud-weapon-cur" class="cur-weapon-name">리펄서 건</span>
+        <span id="hud-ammo-big" class="ammo-big">12 / 12</span>
+      </div>
+      <div class="key-hints">
+        <span><code>WASD</code> 이동</span>
+        <span><code>Q/E</code> 무기교체</span>
+        <span><code>R</code> 리로드</span>
+        <span><code>C</code> 구르기</span>
+        <span><code>우클릭</code> 조준</span>
+      </div>
+    </div>
+
+    <!-- 모바일 터치 컨트롤 (좌 조이스틱 + 우 드래그 회전 + 액션 버튼) -->
+    <div id="mobile-3d-controls" class="mobile-3d-controls">
+      <div id="look-pad-3d" class="look-pad-3d"></div>
+      <div id="joy-zone-3d" class="joystick-zone joy-3d">
+        <div class="joystick-base">
+          <span class="joy-dir joy-up">▲</span>
+          <span class="joy-dir joy-down">▼</span>
+          <span class="joy-dir joy-left">◀</span>
+          <span class="joy-dir joy-right">▶</span>
+          <div id="joy-knob-3d" class="joystick-knob"></div>
+        </div>
+      </div>
+      <div class="m3d-actions">
+        <button type="button" class="m3d-btn m-swap" id="m-swap">무기교체</button>
+        <button type="button" class="m3d-btn m-reload" id="m-reload">R 리로드</button>
+        <button type="button" class="m3d-btn m-roll" id="m-roll">C 구르기</button>
+        <button type="button" class="m3d-btn m-jump" id="m-jump">점프</button>
+        <button type="button" class="m3d-btn m-ult" id="m-ult">F 필살기</button>
+        <button type="button" class="m3d-btn m-fire" id="m-fire">사격</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 나가기 확인 모달 -->
+  <div id="exit-modal-3d" class="result-overlay hidden">
+    <div class="result-card">
+      <h2>3D 난투극에서 나가시겠습니까?</h2>
+      <p class="subtitle">홈 화면으로 돌아갑니다.</p>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px;">
+        <button id="btn-exit-cancel-3d" type="button" class="btn ghost">계속 싸우기</button>
+        <button id="btn-exit-confirm-3d" type="button" class="btn primary">나가기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 종료 리더보드 모달 -->
+  <div id="result-modal-3d" class="result-overlay hidden">
+    <div class="result-card leaderboard-card">
+      <h2>🏆 3D 4:4 최종 리더보드</h2>
+      <p id="result-desc-3d"></p>
+      <div class="lb-header">
+        <span>순위 / 아이디</span>
+        <span>영웅</span>
+        <span>처치/사망</span>
+        <span>점수</span>
+      </div>
+      <div id="result-scores-3d" class="result-scores"></div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <button id="btn-restart-3d" type="button" class="btn primary">다시 플레이</button>
+        <button id="btn-home-3d" type="button" class="btn ghost">홈으로 나가기</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-3d" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/audio.js"></script>
+  <script type="module" src="/3d/game3d.js"></script>
+</body>
+</html>

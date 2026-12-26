@@ -599,6 +599,30 @@
         playNoise(0.08, 1700, sfxGain, 0.2, false);
         playSimpleTone(195, 0.08, 'triangle', sfxGain, 0.16, 82);
         break;
+      case 'swap':
+        // Q/E 무기 교체 찰칵 금속 슬라이드 효과음
+        playNoise(0.06, 3600, sfxGain, 0.18, true);
+        playSimpleTone(420, 0.07, 'triangle', sfxGain, 0.16, 680);
+        break;
+      case 'reload':
+        // R 리로드 탄창 탈착 -> 볼트 체결 2단 금속 클릭 효과음
+        playNoise(0.07, 2800, sfxGain, 0.2, true);
+        playSimpleTone(290, 0.08, 'square', sfxGain, 0.14, 190);
+        setTimeout(() => {
+          playNoise(0.06, 4200, sfxGain, 0.22, true);
+          playSimpleTone(560, 0.08, 'triangle', sfxGain, 0.18, 780);
+        }, 160);
+        break;
+      case 'roll':
+        // C 구르기 바닥 마찰·바람 가르는 회피음
+        playNoise(0.19, 1100, sfxGain, 0.24, false);
+        playSimpleTone(220, 0.16, 'triangle', sfxGain, 0.14, 95);
+        break;
+      case 'shot':
+        // 3D 원거리 사격 경쾌한 탄발음
+        playNoise(0.06, 2600, sfxGain, 0.22, false);
+        playSimpleTone(340, 0.07, 'sawtooth', sfxGain, 0.16, 110);
+        break;
       case 'fanfare':
         playTimpani(38, 0.5, true);
         playBrass(50, 0.45, 0.22, true);

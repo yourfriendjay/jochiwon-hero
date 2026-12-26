@@ -3,6 +3,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
 const fs = require('fs');
+const { init3DServer } = require('./server3d');
 
 const app = express();
 const server = http.createServer(app);
@@ -12,8 +13,13 @@ const io = new Server(server, {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
+let threeDServer = null;
 app.get('/health', (_req, res) => {
-  res.status(200).json({ status: 'ok', activeArenas: arenas.size });
+  res.status(200).json({
+    status: 'ok',
+    activeArenas: arenas.size,
+    active3DArenas: threeDServer ? threeDServer.getActiveArenaCount() : 0
+  });
 });
 
 const PORT = process.env.PORT || 3000;
@@ -1237,6 +1243,8 @@ io.on('connection', (socket) => {
   });
 });
 
+threeDServer = init3DServer(app, io, { statsStore, scheduleSaveStats });
+
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Avengers: Doomsday 4v4 Brawl Server running on http://0.0.0.0:${PORT}`);
+  console.log(`Avengers: Doomsday 4v4 Brawl Server (2.5D + /3d) running on http://0.0.0.0:${PORT}`);
 });
